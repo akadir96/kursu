@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Sarı kart kilit ekranı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#2563eb}a:hover{color:#1d4ed8}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #fffbeb; color: #111827; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 24px 32px">
+    <div style="width: 48px; height: 48px; border-radius: 12px; border: 2px dashed #e5c76b; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #92400e">Logo</div>
+    <div style="font-size: 18px; font-weight: 700">[OKUL ADI]</div>
+  </header>
+  <div style="flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center">
+    <div aria-hidden="true" style="width: 96px; height: 132px; border-radius: 10px; background: #f5b301; transform: rotate(-8deg); box-shadow: 0 10px 24px rgba(180,120,0,0.3)"></div>
+    <h1 style="margin: 8px 0 0; font-size: 40px; font-weight: 700">Sarı kart</h1>
+    <p style="margin: 0; max-width: 520px; font-size: 18px; color: #57534e">Bilgisayarınız öğretmeniniz tarafından 5 dakikalığına kilitlendi.</p>
+    <div style="margin-top: 8px; padding: 20px 40px; border-radius: 16px; background: #fff; border: 1px solid #fde68a">
+      <div style="font-size: 14px; color: #78716c; margin-bottom: 4px">Kalan süre</div>
+      <div style="font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; color: #92400e">{{time}}</div>
+      <div style="margin-top: 12px; width: 260px; height: 8px; border-radius: 4px; background: #fef3c7; overflow: hidden">
+        <div style="height: 8px; width: {{pct}}; background: #f5b301; border-radius: 4px"></div>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #78716c">Süre bitince bilgisayarınız otomatik olarak açılır. Açık pencereleriniz kapanmaz.</p>
+  </div>
+  <footer style="display: flex; justify-content: space-between; padding: 16px 32px; font-size: 13px; color: #78716c">
+    <span>PC-07 · Ahmet Y.</span><span>Sınıf Kontrol</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { left: 167 }; }
+  componentDidMount() { this.t = setInterval(() => this.setState({ left: this.state.left > 0 ? this.state.left - 1 : 167 }), 1000); }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const l = this.state.left;
+    const time = String(Math.floor(l / 60)).padStart(2, '0') + ':' + String(l % 60).padStart(2, '0');
+    return { time, pct: Math.round(l / 300 * 100) + '%' };
+  }
+}
+</script>
+</body>
+</html>

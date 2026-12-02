@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>ClassroomControl.Server</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+  </ItemGroup>
+
+  <!-- Ortak çizim parçaları (yuvarlak kart, düğme, ikon) — Agent ile paylaşılır. -->
+  <ItemGroup>
+    <Compile Include="..\UiKit\UiKit.cs" Link="UiKit\UiKit.cs" />
+    <Compile Include="..\UiKit\ScreenCapture.cs" Link="UiKit\ScreenCapture.cs" />
+  </ItemGroup>
+
+</Project>

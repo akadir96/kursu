@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Ayarlar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1100px; background: #0f141a; color: #e6edf3; font-family: Inter, system-ui, sans-serif">
+  <header style="display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid #222b36">
+    <a href="Main.dc.html" style="width: 40px; height: 40px; border-radius: 9px; border: 1px solid #2f3a47; background: #161d25; display: flex; align-items: center; justify-content: center; color: #e6edf3; text-decoration: none" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 18px; font-weight: 700">Ayarlar</h1>
+  </header>
+
+  <div style="max-width: 760px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+
+    <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 20px">
+      <h2 style="margin: 0 0 4px; font-size: 16px; font-weight: 600">Sınıf</h2>
+      <p style="margin: 0 0 16px; font-size: 13px; color: #9aa4af">Toplam bilgisayar sayısını elle girin. Sistem, kaç bilgisayarın bağlandığını bu sayıya göre karşılaştırır.</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="toplam" style="font-size: 13px; color: #c9d1d9">Toplam bilgisayar sayısı</label>
+          <input id="toplam" type="number" value="24" style="width: 120px; height: 44px; border: 1px solid #2f3a47; border-radius: 10px; background: #0f141a; color: #e6edf3; padding: 0 14px; font-size: 16px">
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="okul" style="font-size: 13px; color: #c9d1d9">Okul / sınıf adı</label>
+          <input id="okul" value="Bilişim Lab 1" style="width: 240px; height: 44px; border: 1px solid #2f3a47; border-radius: 10px; background: #0f141a; color: #e6edf3; padding: 0 14px; font-size: 16px">
+        </div>
+      </div>
+      <div style="margin-top: 14px; display: flex; gap: 20px; font-size: 13px; color: #9aa4af">
+        <span>Beklenen: <strong style="color: #e6edf3">24</strong></span>
+        <span>Bağlı: <strong style="color: #4ade80">21</strong></span>
+        <span>Eksik: <strong style="color: #fcd34d">3</strong></span>
+      </div>
+    </section>
+
+    <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 20px">
+      <h2 style="margin: 0 0 4px; font-size: 16px; font-weight: 600">Kilit açma kodu</h2>
+      <p style="margin: 0 0 16px; font-size: 13px; color: #9aa4af">Değiştirdiğinizde kod, bağlı tüm bilgisayarlara aynı anda gönderilir.</p>
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="kod" style="font-size: 13px; color: #c9d1d9">Yeni kod</label>
+          <input id="kod" type="password" inputmode="numeric" value="0000" style="width: 160px; height: 44px; border: 1px solid #2f3a47; border-radius: 10px; background: #0f141a; color: #e6edf3; padding: 0 14px; font-size: 16px; letter-spacing: 6px">
+        </div>
+        <button style="height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; font-weight: 600">Tüm bilgisayarlara uygula</button>
+      </div>
+      <div style="margin-top: 12px; font-size: 13px; color: #fcd34d">Kod hâlâ varsayılan (0000).</div>
+    </section>
+
+    <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 20px">
+      <h2 style="margin: 0 0 4px; font-size: 16px; font-weight: 600">Görünüm</h2>
+      <p style="margin: 0 0 16px; font-size: 13px; color: #9aa4af">Varsayılan, bilgisayarın Windows temasıdır. Buradan değiştirebilirsiniz.</p>
+      <div style="display: flex; gap: 8px">
+        <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #2563eb; background: #172554; color: #bfdbfe; font-size: 13px; font-weight: 600">Koyu</button>
+        <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #2f3a47; background: transparent; color: #e6edf3; font-size: 13px">Gündüz</button>
+        <button style="height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #2f3a47; background: transparent; color: #e6edf3; font-size: 13px">Windows'a göre</button>
+      </div>
+    </section>
+
+    <sc-if value="{{removing}}" hint-placeholder-val="{{true}}">
+      <section style="background: #161d25; border: 1px solid #5b2626; border-radius: 12px; padding: 20px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 600; color: #fca5a5">Kaldırma sürüyor</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #0f141a; border-radius: 8px; padding: 12px">
+            <span style="font-size: 14px">Bağlı bilgisayarlar</span>
+            <span style="font-size: 13px; color: #9aa4af">18 / 21 tamamlandı</span>
+          </div>
+          <div style="height: 8px; border-radius: 4px; background: #0f141a; overflow: hidden"><div style="height: 8px; width: 60%; background: #ef4444"></div></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; background: #0f141a; border-radius: 8px; padding: 12px">
+            <div>
+              <div style="font-size: 14px">Çevrimdışı bilgisayarlar</div>
+              <div style="font-size: 12px; color: #9aa4af">3 bilgisayar · bağlanınca otomatik kaldırılacak</div>
+            </div>
+            <button style="height: 40px; padding: 0 16px; border: 1px solid #2f3a47; border-radius: 8px; background: transparent; color: #e6edf3; font-size: 13px; font-weight: 600">Vazgeç</button>
+          </div>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #9aa4af">İşlem tamamlanana kadar çevrimdışı bilgisayarlar için vazgeçebilirsiniz.</p>
+        </div>
+      </section>
+    </sc-if>
+
+    <section style="background: #161d25; border: 1px solid #5b2626; border-radius: 12px; padding: 20px">
+      <h2 style="margin: 0 0 4px; font-size: 16px; font-weight: 600; color: #fca5a5">Uygulamayı kaldır</h2>
+      <p style="margin: 0 0 16px; font-size: 13px; color: #9aa4af">Uygulama bağlı ve açık tüm bilgisayarlardan kaldırılır. Çevrimdışı olanlar bağlandığında kaldırılır.</p>
+      <button onClick="{{ask}}" style="height: 44px; padding: 0 18px; border: 1px solid #5b2626; border-radius: 10px; background: #1f1414; color: #fca5a5; font-size: 14px; font-weight: 600">Hepsinden kaldır…</button>
+    </section>
+  </div>
+
+  <sc-if value="{{confirm}}" hint-placeholder-val="{{false}}">
+    <div role="dialog" aria-label="Kaldırmayı onayla" style="position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 24px">
+      <div style="width: 440px; background: #161d25; border: 1px solid #2f3a47; border-radius: 16px; padding: 24px">
+        <h2 style="margin: 0 0 10px; font-size: 18px; font-weight: 700">Emin misiniz?</h2>
+        <p style="margin: 0 0 8px; font-size: 14px; color: #c9d1d9; line-height: 1.5">Uygulama şu bilgisayarlardan kaldırılacak:</p>
+        <ul style="margin: 0 0 16px; padding-left: 18px; font-size: 14px; color: #c9d1d9; line-height: 1.7">
+          <li><strong style="color: #e6edf3">21</strong> bağlı bilgisayardan hemen</li>
+          <li><strong style="color: #fcd34d">3</strong> çevrimdışı bilgisayardan, bağlandıklarında</li>
+        </ul>
+        <div style="display: flex; gap: 10px; justify-content: flex-end">
+          <button onClick="{{cancel}}" style="height: 44px; padding: 0 18px; border: 1px solid #2f3a47; border-radius: 10px; background: transparent; color: #e6edf3; font-size: 14px; font-weight: 600">Vazgeç</button>
+          <button onClick="{{start}}" style="height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #dc2626; color: #fff; font-size: 14px; font-weight: 600">Evet, kaldır</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { confirm: false, removing: false }; }
+  renderVals() {
+    const s = this.state;
+    return {
+      confirm: s.confirm, removing: s.removing,
+      ask: () => this.setState({ confirm: true }),
+      cancel: () => this.setState({ confirm: false }),
+      start: () => this.setState({ confirm: false, removing: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

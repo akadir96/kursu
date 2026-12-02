@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Öğretmen konsolu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#93c5fd}a:hover{color:#bfdbfe}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 1100px; background: #0f141a; color: #e6edf3; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #222b36">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <div style="width: 36px; height: 36px; border-radius: 9px; background: #2563eb; display: flex; align-items: center; justify-content: center">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg>
+      </div>
+      <div>
+        <div style="font-weight: 700; font-size: 17px">Sınıf Kontrol</div>
+        <div style="font-size: 13px; color: #9aa4af">Bilişim Lab 1 · 24 bilgisayar</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #2563eb; color: #fff; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Hepsini kilitle</button>
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 7.5-2"></path></svg>Kilidi aç</button>
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Mesaj</button>
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4M10 8l4 2-4 2z"></path></svg>Ekranımı yansıt</button>
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>Site aç</button>
+      <button style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Güncelle</button>
+      <button aria-label="Ayarlar" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2f3a47; background: #161d25; color: #e6edf3"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
+    </div>
+  </header>
+
+  <div style="margin: 16px 24px 0; padding: 12px 16px; border-radius: 10px; background: #3a2f0b; color: #fcd34d; font-size: 14px">Kilit açma kodu hâlâ varsayılan (0000). Ayarlar › Kilit açma kodu bölümünden tüm bilgisayarlar için tek seferde değiştirebilirsiniz.</div>
+
+  <div style="margin: 12px 24px 0; padding: 12px 16px; border-radius: 10px; background: #0d2a1a; border: 1px solid #16603a; display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+    <span style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #6ee7b7; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22c55e"></span>PC-03 (Mert A.) sınıfa anlatıyor</span>
+    <span style="font-size: 13px; color: #9aa4af">Ekranı 23 bilgisayara yansıtılıyor</span>
+    <span style="margin-left: auto; display: flex; gap: 8px">
+      <button style="display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #16603a; background: #0f3d26; color: #d1fae5; font-size: 13px; font-weight: 600"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="10" rx="2"></rect><path d="M21 8v8M17 9h4M17 13h4"></path></svg>Klavye ve fareyi devral</button>
+      <button style="height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid #5b2626; background: #1f1414; color: #fca5a5; font-size: 13px; font-weight: 600">Yansıtmayı durdur</button>
+    </span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 16px 24px 24px; flex-grow: 1">
+    <main style="flex: 999 1 560px; min-width: 0">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Bilgisayarlar</h2>
+        <span style="font-size: 13px; color: #9aa4af">Görüntüler 10 sn'de bir yenilenir · anlık görmek için tıklayın</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px">
+        <sc-for list="{{pcs}}" as="item" hint-placeholder-count="24">
+          <div style="position: relative; background: #161d25; border: 1px solid {{item.border}}; border-radius: 12px; padding: 8px">
+            <div style="height: 100px; border-radius: 8px; background: {{item.thumb}}; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; overflow: hidden">
+              <div style="display: flex; align-items: center; gap: 4px">
+                <span style="width: 6px; height: 6px; border-radius: 50%; background: {{item.accent}}"></span>
+                <span style="font-size: 11px; color: #c9d1d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.app}}</span>
+              </div>
+              <div style="flex-grow: 1; border-radius: 5px; background: rgba(255,255,255,0.06); padding: 6px; display: flex; flex-direction: column; gap: 4px">
+                <div style="height: 4px; width: 70%; border-radius: 2px; background: rgba(255,255,255,0.18)"></div>
+                <div style="height: 4px; width: 90%; border-radius: 2px; background: rgba(255,255,255,0.1)"></div>
+                <div style="height: 4px; width: 55%; border-radius: 2px; background: rgba(255,255,255,0.1)"></div>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 6px">
+              <div style="min-width: 0">
+                <div style="font-size: 13px; font-weight: 600">{{item.pc}}</div>
+                <div style="font-size: 12px; color: #9aa4af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.name}}</div>
+              </div>
+              <span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: {{item.chipBg}}; color: {{item.chipColor}}; white-space: nowrap">{{item.status}}</span>
+            </div>
+            <sc-if value="{{item.menu}}" hint-placeholder-val="{{false}}">
+              <div style="position: absolute; z-index: 5; top: 48px; left: 64px; width: 200px; background: #1b232d; border: 1px solid #2f3a47; border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.5); display: flex; flex-direction: column">
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Tam ekran izle</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Uzaktan kontrol</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #6ee7b7; font-size: 13px; font-weight: 600">Sınıfa yansıt (anlatım)</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Sohbet</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Ekranı kilitle</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Mesaj gönder</button>
+                <div style="position: relative">
+                  <button style="width: 100%; text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: #3a2f0b; color: #fcd34d; font-size: 13px; font-weight: 600">Sarı kart ›</button>
+                  <div style="position: absolute; top: -6px; left: 196px; width: 140px; background: #1b232d; border: 1px solid #2f3a47; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; box-shadow: 0 12px 32px rgba(0,0,0,0.5)">
+                    <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">3 dakika</button>
+                    <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">5 dakika</button>
+                  </div>
+                </div>
+                <div style="height: 1px; background: #2f3a47; margin: 4px 0"></div>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #e6edf3; font-size: 13px">Yeniden başlat</button>
+                <button style="text-align: left; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #fca5a5; font-size: 13px">Kapat</button>
+              </div>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </main>
+
+    <aside style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 16px">
+      <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 16px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 600">İzin istekleri <span style="font-size: 12px; color: #fcd34d; background: #3a2f0b; padding: 2px 8px; border-radius: 999px; margin-left: 6px">2</span></h2>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div style="background: #0f141a; border-radius: 10px; padding: 12px">
+            <div style="font-size: 14px; font-weight: 600">Kerem U.</div>
+            <div style="font-size: 12px; color: #9aa4af; margin-bottom: 10px">PC-17 · 2 dk önce</div>
+            <div style="display: flex; gap: 8px">
+              <button style="flex-grow: 1; height: 44px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-size: 13px; font-weight: 600">Onayla</button>
+              <button style="flex-grow: 1; height: 44px; border: 1px solid #2f3a47; border-radius: 8px; background: transparent; color: #e6edf3; font-size: 13px; font-weight: 600">Reddet</button>
+            </div>
+          </div>
+          <div style="background: #0f141a; border-radius: 10px; padding: 12px">
+            <div style="font-size: 14px; font-weight: 600">batman123</div>
+            <div style="font-size: 12px; color: #9aa4af; margin-bottom: 10px">PC-21 · az önce</div>
+            <div style="display: flex; gap: 8px">
+              <button style="flex-grow: 1; height: 44px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-size: 13px; font-weight: 600">Onayla</button>
+              <button style="flex-grow: 1; height: 44px; border: 1px solid #2f3a47; border-radius: 8px; background: transparent; color: #e6edf3; font-size: 13px; font-weight: 600">Reddet</button>
+            </div>
+          </div>
+          <button style="height: 40px; border: 0; background: transparent; color: #93c5fd; font-size: 13px; font-weight: 600">Hepsini onayla</button>
+        </div>
+      </section>
+      <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 16px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 600">Yardım istekleri</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; background: #0f141a; border-radius: 10px; padding: 12px">
+          <div>
+            <div style="font-size: 14px; font-weight: 600">Elif K. · PC-02</div>
+            <div style="font-size: 12px; color: #9aa4af">El kaldırdı · 1 dk önce</div>
+          </div>
+          <button style="height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600">Ekrana bak</button>
+        </div>
+      </section>
+      <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 16px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 600">Gruplar</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #2563eb; background: #172554; color: #bfdbfe; font-size: 13px; font-weight: 600">Tümü (24)</button>
+          <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #2f3a47; background: transparent; color: #e6edf3; font-size: 13px">Grup A (12)</button>
+          <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid #2f3a47; background: transparent; color: #e6edf3; font-size: 13px">Grup B (12)</button>
+          <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px dashed #2f3a47; background: transparent; color: #9aa4af; font-size: 13px">+ Grup</button>
+        </div>
+      </section>
+      <section style="background: #161d25; border: 1px solid #222b36; border-radius: 12px; padding: 16px">
+        <h2 style="margin: 0 0 12px; font-size: 16px; font-weight: 600">Son olaylar</h2>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #c9d1d9">
+          <div><span style="color: #9aa4af">14:32</span> · PC-10 sarı kart (5 dk)</div>
+          <div><span style="color: #9aa4af">14:30</span> · PC-06 kilitlendi</div>
+          <div><span style="color: #9aa4af">14:21</span> · PC-24 bağlantı koptu</div>
+          <div><span style="color: #9aa4af">14:05</span> · 21 bilgisayara giriş onaylandı</div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer style="display: flex; flex-wrap: wrap; gap: 20px; padding: 10px 24px; border-top: 1px solid #222b36; font-size: 12px; color: #9aa4af">
+    <span>Bağlı: 21</span><span>Kilitli: 1</span><span>Sarı kart: 1</span><span>Giriş bekliyor: 2</span><span>Çevrimdışı: 1</span><span>Sunucu: bu bilgisayar (otomatik bulunur)</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const names = ['Ahmet Y.','Elif K.','Mert A.','Zeynep T.','Can B.','Ayşe D.','Emre S.','Defne Ç.','Burak Ö.','Selin G.','Ece N.','Onur F.','İrem H.','Yusuf L.','Duru M.','Arda P.','Kerem U.','Nehir R.','Efe C.','Asya V.','batman123','Lina Z.','Kaan E.','—'];
+    const apps = ['Word – Ödev.docx','Chrome – eba.gov.tr','Scratch','Excel – Tablo1','Chrome – Google Dokümanlar','Paint'];
+    const S = {
+      online: ['Bağlı', '#12331f', '#4ade80', '#222b36', '#232b35'],
+      locked: ['Kilitli', '#1e2a44', '#93c5fd', '#222b36', '#1a2338'],
+      yellow: ['Sarı kart 02:47', '#3a2f0b', '#fcd34d', '#f5b301', '#2e2709'],
+      waiting: ['İzin bekliyor', '#2a2140', '#c4b5fd', '#222b36', '#1f1a2e'],
+      offline: ['Çevrimdışı', '#262b31', '#9aa4af', '#222b36', '#14181d']
+    };
+    const pcs = names.map((n, i) => {
+      let st = 'online', app = apps[i % apps.length];
+      if (i === 2) app = 'Minecraft';
+      if (i === 5) { st = 'locked'; app = 'Kilit ekranı'; }
+      if (i === 9) { st = 'yellow'; app = 'Sarı kart ekranı'; }
+      if (i === 16 || i === 20) { st = 'waiting'; app = 'Giriş ekranı'; }
+      if (i === 23) { st = 'offline'; app = 'Bağlantı yok'; }
+      const s = S[st];
+      const accents = ['#60a5fa', '#34d399', '#f472b6', '#4ade80', '#facc15', '#a78bfa'];
+      return { pc: 'PC-' + String(i + 1).padStart(2, '0'), name: n, app, status: s[0], chipBg: s[1], chipColor: s[2], border: s[3], thumb: s[4], accent: st === 'online' ? accents[i % accents.length] : s[2], menu: i === 2 };
+    });
+    return { pcs };
+  }
+}
+</script>
+</body>
+</html>

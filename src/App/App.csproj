@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Kürsü — tek dosya. Bu exe hem kurulum programıdır hem de öğrenci/öğretmen uygulamasını içerir.
+    Kurulum kendini Program Files'a KursuOgrenci.exe veya KursuOgretmen.exe adıyla kopyalar;
+    exe açılınca kendi adına bakıp hangi uygulama olacağına karar verir (bkz. Program.cs).
+    Yayınlama: build-installer.ps1 (dist\KursuKurulum.exe üretir).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>ClassroomControl.App</RootNamespace>
+    <AssemblyName>KursuKurulum</AssemblyName>
+    <ApplicationIcon>kursu.ico</ApplicationIcon>
+    <Product>Kürsü Sınıf Yönetim Sistemi</Product>
+    <AssemblyTitle>Kürsü Sınıf Yönetim Sistemi</AssemblyTitle>
+    <Company>Kürsü</Company>
+    <!-- Uzaktan güncelleme sürümü buradan okur: her dağıtımda artırın. -->
+    <Version>1.4.2</Version>
+    <!-- Agent ve Server de exe projesi; tek pakete gömülebilmeleri için. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- Boyut: yalnız Türkçe (+İngilizce yedek) dil dosyaları; diğer 12 dil pakete girmez. -->
+    <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!--
+    Boyut: .NET masaüstü paketi WPF'i de (ikinci arayüz kütüphanesi) getirir; Kürsü yalnız Windows Forms
+    kullanır. WPF dosyalarını çalışma zamanı listesinden çıkarırız (deps.json da buna göre üretilir).
+  -->
+  <PropertyGroup>
+    <KursuWpfPattern>^(PresentationFramework.*|PresentationCore|PresentationUI|PresentationNative_cor3|ReachFramework|System\.Printing|System\.Windows\.Controls\.Ribbon|System\.Windows\.Input\.Manipulations|System\.Windows\.Presentation|System\.Xaml|WindowsBase|WindowsFormsIntegration|DirectWriteForwarder|wpfgfx_cor3|PenImc_cor3|D3DCompiler_47_cor3|UIAutomationClient|UIAutomationClientSideProviders|UIAutomationProvider|UIAutomationTypes)(\.resources)?$</KursuWpfPattern>
+  </PropertyGroup>
+  <Target Name="KursuDropWpf" AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '$(KursuWpfPattern)'))" />
+    </ItemGroup>
+  </Target>
+  <!-- Öğrenci/öğretmen projelerinden kopyalanan WPF dosyaları da pakete girmesin. -->
+  <Target Name="KursuDropWpfPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '$(KursuWpfPattern)'))" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent\Agent.csproj" />
+    <ProjectReference Include="..\Server\Server.csproj" />
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+  </ItemGroup>
+
+  <!-- Ortak çizim parçaları (kurulum ekranı da kullanır). -->
+  <ItemGroup>
+    <Compile Include="..\UiKit\UiKit.cs" Link="UiKit\UiKit.cs" />
+  </ItemGroup>
+
+</Project>

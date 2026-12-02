@@ -1,0 +1,48 @@
+using System.Collections.Concurrent;
+
+namespace ClassroomControl.Server;
+
+// Bağlı ajanların listesi. Konsol arayüzü bu listeyi gösterir.
+public sealed class AgentRegistry
+{
+    private readonly ConcurrentDictionary<string, AgentInfo> _agents = new();
+
+    public void Upsert(AgentInfo info) => _agents[info.AgentId] = info;
+
+    public void MarkOffline(string agentId)
+    {
+        if (_agents.TryGetValue(agentId, out var a))
+            a.Online = false;
+    }
+
+    public void SetScreenshot(string agentId, byte[] jpeg)
+    {
+        if (_agents.TryGetValue(agentId, out var a))
+        {
+            a.LastJpeg = jpeg;
+            a.LastShotUtc = DateTime.UtcNow;
+        }
+    }
+
+    public IReadOnlyCollection<AgentInfo> All => _agents.Values.ToList();
+
+    public int OnlineCount => _agents.Values.Count(a => a.Online);
+}
+
+public sealed class AgentInfo
+{
+    public required string AgentId { get; init; }
+    public required string PcName { get; set; }
+    public string StudentName { get; set; } = "";
+    public string ForegroundApp { get; set; } = "";
+    public string AppVersion { get; set; } = "";
+    public bool WaitingLogin { get; set; } // giriş ekranı açık (öğretmen izni bekliyor)
+    public bool Projecting { get; set; }   // öğretmen ekranı gösteriliyor (1.3.4+ ajanlar bildirir)
+    public bool Muted { get; set; }        // ses kapalı (1.4+ ajanlar bildirir)
+    public DateTime LastStateUtc { get; set; } // son durum bildirimi (kalp atışı) zamanı
+    public bool Locked { get; set; }
+    public bool Online { get; set; } = true;
+    public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
+    public byte[]? LastJpeg { get; set; }
+    public DateTime LastShotUtc { get; set; }
+}

@@ -1,0 +1,33 @@
+# .NET derleme çıktıları
+bin/
+obj/
+*.user
+
+# Visual Studio
+.vs/
+
+# Yayınlanmış dosyalar ve kurulum çıktısı
+publish/
+dist/
+*.zip
+
+# Gizli anahtarlar — ASLA depoya girmez
+*.pem
+*.key
+*.pfx
+
+# İmza dosyaları (her derlemede yeniden üretilir)
+*.sig
+
+# Yerel sınıf eşleştirme dosyası
+sinif.json
+
+# Günlükler
+*.log
+
+# Yalnız geliştiricinin bilgisayarında kalan çalışma notları
+HANDOFF.md
+
+# Yanlışlıkla oluşmuş boş dosyalar
+/A
+/cd
