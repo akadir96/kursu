@@ -12,7 +12,7 @@ internal sealed class RemoteControlForm : Form
 {
     private readonly AgentInfo _agent;
     private readonly Func<InputEvent, Task> _send;
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 120 };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 80 };
     private Image? _image;
     private DateTime _shown;
     private DateTime _lastMove;
@@ -24,6 +24,7 @@ internal sealed class RemoteControlForm : Form
         BackColor = Color.Black;
         Size = new Size(Ui.Px(1100), Ui.Px(700));
         StartPosition = FormStartPosition.CenterScreen;
+        WindowState = FormWindowState.Maximized; // öğrenci ekranı olabildiğince büyük ve net görünsün
         KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         Ui.UseDarkTitleBar(this);
@@ -38,6 +39,14 @@ internal sealed class RemoteControlForm : Form
         {
             using var ms = new MemoryStream(_agent.LastJpeg);
             var img = Image.FromStream(ms);
+            // Eski sürüm öğrenciler uzaktan kontrol sırasında da küçük (480 px) ızgara görüntüsü
+            // gönderir; net görüntünün yerine bulanık kare koymayalım.
+            if (_image is not null && img.Width <= 480 && _image.Width > img.Width)
+            {
+                img.Dispose();
+                _shown = _agent.LastShotUtc;
+                return;
+            }
             _image?.Dispose();
             _image = new Bitmap(img); img.Dispose();
             _shown = _agent.LastShotUtc;

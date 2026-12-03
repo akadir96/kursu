@@ -7,6 +7,11 @@ namespace ClassroomControl.Agent;
 public sealed class AgentSettings
 {
     public string UnlockCode { get; set; } = "0000"; // varsayılan
+    // Bilgisayar açılınca masaüstündeki Kürsü klasörünü boşalt (öğretmen Ayarlar'dan değiştirir).
+    public bool CleanOnStart { get; set; } = true;
+    // En son hangi Windows oturumunda (oturum açılış zamanı, UTC) temizlendi: aynı oturumda uygulama
+    // yeniden başlarsa (güncelleme, çökme) ders ortasında dosyalar silinmesin.
+    public DateTime LastCleanLogonUtc { get; set; }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

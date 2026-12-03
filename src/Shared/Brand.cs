@@ -40,6 +40,41 @@ public static class MachinePaths
     public static string UpdateExe => Path.Combine(UpdateDir, "KursuKurulum.exe");
     public static string UpdateSig => UpdateExe + ".sig";
     public static string UpdateRequest => Path.Combine(DataDir, "guncelle.istek");
+
+    // Güncellemenin hangi adımda olduğu (öğrenci uygulaması ve yönetici görevi yazar; öğretmene
+    // bildirilir) ve adım adım kaydı. Öğrenci bilgisayarında kolay bulunsun diye burada.
+    public static string UpdateStatusFile => Path.Combine(DataDir, "guncelleme-durum.txt");
+    public static string UpdateLog => Path.Combine(DataDir, "guncelleme.log");
+}
+
+// Uzaktan güncellemenin durumu. Hata olsa da güncellemeyi durdurmaz (yalnız bilgi).
+public static class UpdateStatus
+{
+    public static void Write(string status)
+    {
+        try
+        {
+            Directory.CreateDirectory(MachinePaths.DataDir);
+            File.WriteAllText(MachinePaths.UpdateStatusFile, status);
+            var log = MachinePaths.UpdateLog;
+            if (File.Exists(log) && new FileInfo(log).Length > 256 * 1024) File.Delete(log); // büyümesin
+            File.AppendAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {status}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    // Son 30 dakikadaki durum (daha eskisi bildirilmez).
+    public static string? Current()
+    {
+        try
+        {
+            var f = new FileInfo(MachinePaths.UpdateStatusFile);
+            if (!f.Exists || DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromMinutes(30)) return null;
+            var s = File.ReadAllText(f.FullName).Trim();
+            return s.Length == 0 ? null : s.Length > 300 ? s[..300] : s;
+        }
+        catch { return null; }
+    }
 }
 
 // Çalışan uygulamanın sürümü (tek exe'de KursuKurulum'un sürümü; geliştirirken Agent/Server'ınki).

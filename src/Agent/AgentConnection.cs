@@ -192,7 +192,7 @@ public sealed class AgentConnection
         {
             while (!ct.IsCancellationRequested)
             {
-                var hb = new Heartbeat(_agentId, ForegroundApp.Current(), LockState.IsLocked, LockState.WaitingLogin, LockState.Projecting, LockState.Muted);
+                var hb = new Heartbeat(_agentId, ForegroundApp.Current(), LockState.IsLocked, LockState.WaitingLogin, LockState.Projecting, LockState.Muted, UpdateStatus.Current());
                 await SendEnvelopeAsync(stream, MsgType.Heartbeat, hb, ct);
                 // 10 sn bekle; durum değişirse (kilit, yansıtma…) hemen bildir ki öğretmen doğrulayabilsin.
                 await _heartbeatNow.WaitAsync(TimeSpan.FromSeconds(Net.HeartbeatSeconds), ct);

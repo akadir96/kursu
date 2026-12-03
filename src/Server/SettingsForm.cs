@@ -12,7 +12,9 @@ public sealed class SettingsForm : Form
     public event Action? OnUninstallAll;
     public event Action? OnCancelUninstall;
     public event Action<int>? OnSetCaptureMs;          // ms
-    public event Action<int>? OnSetProjectQuality;     // 0 standart, 1 yüksek, 2 çok yüksek
+    public event Action<bool>? OnSetCleanOnStart;      // açılışta Kürsü klasörünü boşalt
+    public event Action? OnCleanNow;                   // bağlı herkesin Kürsü klasörünü şimdi boşalt
+    public event Action<int>? OnSetProjectQuality;    // 0 standart, 1 yüksek, 2 çok yüksek
     public event Action<string>? OnSetUnlockCode;      // doğrulanmış yeni kod
     public event Action<int, string>? OnClassInfoChanged; // toplam PC, sınıf adı
     // Seçilen kurulum dosyasıyla güncellemeyi başlat; hata metni döner (null = başladı).
@@ -64,6 +66,7 @@ public sealed class SettingsForm : Form
         y = UnlockCodeSection(y);
         y = CaptureSection(y);
         y = ProjectQualitySection(y);
+        y = CleanSection(y);
         if (queuedUninstall > 0) y = QueuedUninstallSection(y, queuedUninstall);
         y = UpdateSection(y);
         y = UninstallSection(y);
@@ -267,6 +270,44 @@ public sealed class SettingsForm : Form
             x = b.Right + Ui.Px(8);
         }
         select(_settings.ProjectQuality);
+        return Finish(card, y + Ui.Px(40));
+    }
+
+    private int CleanSection(int top)
+    {
+        var (card, y) = Section(top, $"{Brand.Name} klasörünü temizleme",
+            $"Öğrenci bilgisayarı açılınca masaüstündeki {Brand.Name} klasörünün içindekilerin hepsi silinir " +
+            "(\"Öğretmenden Gelenler\" ve \"Öğretmene Gönder\"); her ders temiz başlar. Ödevleri bilgisayarı kapatmadan önce toplayın.");
+        var options = new (string label, bool on)[] { ("Açılışta temizle (önerilen)", true), ("Temizleme", false) };
+        var buttons = new List<RoundButton>();
+        var x = Ui.Px(20);
+        void select(bool on)
+        {
+            for (var i = 0; i < buttons.Count; i++)
+            {
+                var sel = options[i].on == on;
+                buttons[i].Fill = sel ? Theme.BlueSoftBg : Color.Transparent;
+                buttons[i].Border = sel ? Theme.Blue : Theme.BorderStrong;
+                buttons[i].TextColor = sel ? Theme.BlueSoftText : Theme.Text;
+                buttons[i].Font = sel ? Ui.FSemi(13) : Ui.F(13);
+                buttons[i].AccessibleDescription = sel ? "seçili" : null;
+                buttons[i].Invalidate();
+            }
+        }
+        foreach (var (label, on) in options)
+        {
+            var b = new RoundButton { Text = label, Height = Ui.Px(40), Radius = 8, Font = Ui.FSemi(13), Location = new Point(x, y) }.FitWidth(16);
+            b.Click += (_, _) => { select(on); OnSetCleanOnStart?.Invoke(on); };
+            buttons.Add(b);
+            card.Controls.Add(b);
+            x = b.Right + Ui.Px(8);
+        }
+        select(_settings.CleanOnStart);
+
+        var now = new RoundButton { Text = "Şimdi temizle…", Fill = Color.Transparent, Border = Theme.DangerBorder, TextColor = Theme.DangerText, Height = Ui.Px(40), Radius = 8, Font = Ui.FSemi(13) }.FitWidth(16);
+        now.Location = new Point(_col - Ui.Px(20) - now.Width, y);
+        now.Click += (_, _) => OnCleanNow?.Invoke();
+        card.Controls.Add(now);
         return Finish(card, y + Ui.Px(40));
     }
 

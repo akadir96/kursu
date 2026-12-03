@@ -25,7 +25,7 @@ public static class UpdateApplier
     {
         try
         {
-            if (!File.Exists(MachinePaths.UpdateExe)) return;
+            if (!File.Exists(MachinePaths.UpdateExe)) { UpdateStatus.Write("HATA: güncelleme dosyası tam gelmedi (bağlantı koptu mu?)"); return; }
             var sig = string.IsNullOrWhiteSpace(signatureBase64) ? null : Convert.FromBase64String(signatureBase64);
 
             if (!CanWriteInstallDir())
@@ -33,14 +33,38 @@ public static class UpdateApplier
                 if (sig is not null) File.WriteAllBytes(MachinePaths.UpdateSig, sig);
                 else try { File.Delete(MachinePaths.UpdateSig); } catch { } // eski imza kalmasın
                 File.WriteAllText(MachinePaths.UpdateRequest, DateTime.UtcNow.ToString("o"));
+                _requestedUtc = DateTime.UtcNow;
+                _stuckReported = false;
+
+                // Bakım görevinin betiği güncellemeyi biliyor mu? (Çok eski kurulumlarda yalnız kaldırma vardı.)
+                var script = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "kaldirma-denetimi.cmd");
+                if (!File.Exists(script) || !File.ReadAllText(script).Contains("--do-update"))
+                    UpdateStatus.Write("HATA: bu bilgisayardaki kurulum uzaktan güncellemeyi desteklemiyor; Kürsü'yü bir kez elle yeniden kurun");
+                else
+                    UpdateStatus.Write("Kurulum için yönetici görevi bekleniyor (en çok 1-2 dk)…");
                 return;
             }
 
             var bytes = File.ReadAllBytes(MachinePaths.UpdateExe);
-            if (sig is not null ? !UpdateCrypto.Verify(bytes, sig, EmbeddedKey.PublicPem) : !IsKursuInstaller(MachinePaths.UpdateExe)) return;
+            if (sig is not null ? !UpdateCrypto.Verify(bytes, sig, EmbeddedKey.PublicPem) : !IsKursuInstaller(MachinePaths.UpdateExe))
+            { UpdateStatus.Write("HATA: gelen dosya doğrulanamadı"); return; }
+            UpdateStatus.Write("Kuruluyor (kurulumsuz çalışma)…");
             ReplaceSelf(bytes);
         }
-        catch { /* güncelleme olmazsa uygulama eski sürümle çalışmaya devam eder */ }
+        catch (Exception ex) { UpdateStatus.Write("HATA: " + ex.Message); /* uygulama eski sürümle sürer */ }
+    }
+
+    private static DateTime? _requestedUtc;
+    private static bool _stuckReported;
+
+    // İstek bırakıldı ama yönetici görevi 3 dakikadır almadıysa görev çalışmıyor demektir: öğretmene bildir.
+    public static void CheckStuck()
+    {
+        if (_requestedUtc is null || _stuckReported) return;
+        if (!File.Exists(MachinePaths.UpdateRequest)) { _requestedUtc = null; return; } // görev aldı
+        if (DateTime.UtcNow - _requestedUtc.Value < TimeSpan.FromMinutes(3)) return;
+        _stuckReported = true;
+        UpdateStatus.Write("HATA: yönetici görevi çalışmıyor (Görev Zamanlayıcı › Kursu › Kaldirma Denetimi); Kürsü'yü bir kez elle yeniden kurun");
     }
 
     // Eski protokol (tek mesajda exe; yalnız küçük dosyalar için). Yeni öğretmen konsolu kullanmaz.

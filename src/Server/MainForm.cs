@@ -41,6 +41,7 @@ public sealed partial class MainForm : Form
     // Uzaktan güncelleme: seçilen paket, eski sürümdeki her bilgisayara (bağlanınca da) gönderilir.
     private (string exe, string sigBase64, string version)? _update;
     private readonly HashSet<string> _updating = new();        // şu an gönderilenler
+    private readonly HashSet<string> _updateSent = new();      // gönderildi, yeni sürümle bağlanması bekleniyor
     private readonly SemaphoreSlim _updateSlots = new(3, 3);   // aynı anda en çok 3 aktarım (77 MB)
 
     // Öğrencilerden toplanan dosyalar: Masaüstü\Kürsü – Gelenler\<PC> - <öğrenci>\
@@ -70,6 +71,7 @@ public sealed partial class MainForm : Form
         _server.OnAccessRequest += OnAccessRequest;
         _server.OnScreenShot += shot => _registry.SetScreenshot(shot.AgentId, Convert.FromBase64String(shot.JpegBase64));
         _server.OnAgentHello += OnAgentHello;
+        _server.OnUpdateStatus += (pc, status) => Log($"{pc}: {status}");
         _server.OnFileChunk += OnFileChunk;
         InitExtras();
         // Kodsuz (başka sınıftan) bilgisayar bağlanmaya çalıştı: bir kez bilgi ver.
@@ -398,6 +400,13 @@ public sealed partial class MainForm : Form
             Broadcast(new Command(CmdAction.SetCaptureMs, Text: ms.ToString()));
             ApplySettingsToUi();
         };
+        dlg.OnSetCleanOnStart += on =>
+        {
+            _settings.CleanOnStart = on;
+            _settings.Save();
+            Broadcast(new Command(CmdAction.SetCleanOnStart, Text: on ? "1" : "0"));
+        };
+        dlg.OnCleanNow += () => CleanAllFolders(dlg);
         dlg.OnSetProjectQuality += q =>
         {
             _settings.ProjectQuality = q;
@@ -631,7 +640,12 @@ public sealed partial class MainForm : Form
 
         _update = (exePath, sigBase64, version);
         Log($"Güncelleme {version} dağıtılıyor");
-        foreach (var a in _registry.All.Where(a => a.Online)) MaybeSendUpdate(a.AgentId);
+        var online = _registry.All.Where(a => a.Online).ToList();
+        if (online.Count == 0) Log("Bağlı öğrenci yok: güncelleme, bilgisayarlar bağlanınca gönderilecek");
+        var upToDate = online.Count(a => !AppVersion.IsNewer(version, a.AppVersion));
+        if (upToDate > 0)
+            Log($"{upToDate} bilgisayar zaten {version} ya da daha yeni: onlara gönderilmedi (sürüm numarasını artırın)");
+        foreach (var a in online) MaybeSendUpdate(a.AgentId);
         return null;
     }
 
@@ -639,7 +653,15 @@ public sealed partial class MainForm : Form
     {
         var pkg = _update;
         var a = _registry.All.FirstOrDefault(x => x.AgentId == agentId);
-        if (pkg is null || a is null || !AppVersion.IsNewer(pkg.Value.version, a.AppVersion)) return;
+        if (pkg is null || a is null) return;
+        if (!AppVersion.IsNewer(pkg.Value.version, a.AppVersion))
+        {
+            // Güncelleme sonrası yeni sürümle bağlandıysa öğretmene bildir (bir kez).
+            bool wasSent;
+            lock (_lock) wasSent = _updateSent.Remove(agentId);
+            if (wasSent) Log($"{a.PcName}: güncellendi ✓ ({a.AppVersion})");
+            return;
+        }
         lock (_lock) { if (!_updating.Add(agentId)) return; }
 
         _ = Task.Run(async () =>
@@ -649,7 +671,8 @@ public sealed partial class MainForm : Form
             {
                 var ok = await _server.SendFileAsync(agentId, pkg.Value.exe, _cts.Token, FilePurpose.Update)
                          && await SendOk(agentId, new Command(CmdAction.ApplyUpdate, Text: pkg.Value.sigBase64));
-                Log(ok ? $"{a.PcName}: güncelleme {pkg.Value.version} gönderildi" : $"{a.PcName}: güncelleme gönderilemedi (bağlanınca tekrar)");
+                if (ok) lock (_lock) _updateSent.Add(agentId);
+                Log(ok ? $"{a.PcName}: güncelleme {pkg.Value.version} gönderildi, kuruluyor (1-2 dk)…" : $"{a.PcName}: güncelleme gönderilemedi (bağlanınca tekrar)");
             }
             catch { }
             finally
@@ -722,6 +745,7 @@ public sealed partial class MainForm : Form
         }
         _filesMenu.Items.Add(Item("Herkese dosya gönder…", () => SendFiles(null)));
         _filesMenu.Items.Add(Item("Öğrencilerden dosyaları topla", () => CollectFiles(null)));
+        _filesMenu.Items.Add(Item($"{Brand.Name} klasörlerini şimdi temizle…", () => CleanAllFolders()));
         _filesMenu.Items.Add(new ToolStripSeparator());
         _filesMenu.Items.Add(Item("Gelen dosyalar klasörünü aç", () => OpenFolder(InboxRoot)));
     }
@@ -762,6 +786,19 @@ public sealed partial class MainForm : Form
             }
             Log(ok == targets.Count ? $"{paths.Length} dosya {who} gönderildi" : $"Dosya gönderimi: {ok}/{targets.Count} bilgisayar tamam");
         });
+    }
+
+    // Bağlı tüm öğrencilerin masaüstündeki Kürsü klasörünün içindekileri sil (onaylı).
+    internal void CleanAllFolders(IWin32Window? owner = null)
+    {
+        var online = _registry.All.Count(a => a.Online);
+        if (online == 0) { DarkDialog.Confirm(owner ?? this, "Bağlı bilgisayar yok", "Temizlenecek bağlı öğrenci bilgisayarı yok.", "Tamam"); return; }
+        if (!DarkDialog.Confirm(owner ?? this, $"{Brand.Name} klasörleri temizlensin mi?",
+                $"{online} bilgisayarda masaüstündeki {Brand.Name} klasörünün içindeki HER ŞEY silinecek " +
+                "(\"Öğretmenden Gelenler\" ve \"Öğretmene Gönder\"). Toplanmamış ödevler de silinir; geri alınamaz.",
+                "Evet, temizle", danger: true)) return;
+        Broadcast(new Command(CmdAction.CleanFolders));
+        Log($"{online} bilgisayarda {Brand.Name} klasörü temizlendi");
     }
 
     // Öğrencilerin "Öğretmene Gönder" klasöründekileri iste. agentId null ise herkesten.
@@ -934,6 +971,7 @@ public sealed partial class MainForm : Form
         {
             // Güncel kilit açma kodu (çevrimdışıyken değiştirildiyse de böylece eşitlenir).
             await _server.SendAsync(agentId, new Command(CmdAction.SetUnlockCode, Text: _settings.UnlockCode), _cts.Token);
+            await _server.SendAsync(agentId, new Command(CmdAction.SetCleanOnStart, Text: _settings.CleanOnStart ? "1" : "0"), _cts.Token);
             if (_settings.CaptureMs != ServerSettings.DefaultCaptureMs)
                 await _server.SendAsync(agentId, new Command(CmdAction.SetCaptureMs, Text: _settings.CaptureMs.ToString()), _cts.Token);
 

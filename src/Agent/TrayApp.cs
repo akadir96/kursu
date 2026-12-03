@@ -70,6 +70,7 @@ public sealed class TrayApp : ApplicationContext
         _conn.OnUpdate += pkg => _ui.BeginInvoke(() => UpdateApplier.Apply(pkg));
 
         // Paylaşılan klasör: masaüstünde "Kürsü" klasörü; öğretmenden gelen dosyalar buraya.
+        CleanFoldersOnBoot();
         StudentFolders.Ensure();
         _conn.OnFileChunk += OnFileChunk;
         // Sohbet, uzaktan kontrol
@@ -127,7 +128,9 @@ public sealed class TrayApp : ApplicationContext
     {
         while (!_cts.IsCancellationRequested)
         {
-            if (_conn.IsConnected)
+            // Uzaktan kontrol sürerken küçük görüntü göndermeyiz: konsol aynı "son görüntü"yü
+            // kullandığı için bulanık küçük kare net uzaktan kontrol görüntüsünün üstüne yazılıyordu.
+            if (_conn.IsConnected && !_remote)
             {
                 try
                 {
@@ -157,6 +160,7 @@ public sealed class TrayApp : ApplicationContext
             // Uzaktan güncelleme: program dosyası değiştiyse yeni sürümle yeniden başla
             // (izleyici bizi ~5 sn içinde yeni dosyadan açar).
             if (ExeReplaced()) { Application.Exit(); return; }
+            UpdateApplier.CheckStuck();
             try { await Task.Delay(3000, _cts.Token); } catch { break; }
         }
     }
@@ -201,6 +205,16 @@ public sealed class TrayApp : ApplicationContext
 
                 case CmdAction.CollectFiles:
                     _ = SendOutgoingFilesAsync();
+                    break;
+
+                case CmdAction.CleanFolders:
+                    var n = StudentFolders.Clear();
+                    Notify($"{Brand.Name} klasörü temizlendi", n > 0 ? $"Öğretmen {Brand.Name} klasörünü boşalttı ({n} öğe silindi)." : $"{Brand.Name} klasörü zaten boştu.");
+                    break;
+
+                case CmdAction.SetCleanOnStart:
+                    var on = cmd.Text == "1";
+                    if (_settings.CleanOnStart != on) { _settings.CleanOnStart = on; _settings.Save(); }
                     break;
 
                 case CmdAction.ProjectStart:
@@ -339,26 +353,30 @@ public sealed class TrayApp : ApplicationContext
         if (_helpRequested) Notify("Yardım istendi", "Öğretmeniniz bilgilendirildi.");
     }
 
-    // Uzaktan kontrol sırasında ekranı ~4 kare/sn gönder (yalnız değiştiyse; ağı yormasın).
+    // Uzaktan kontrol sırasında ekranı ~5 kare/sn, tam çözünürlükte (en çok 1920 px) gönder.
+    // Değişmeyen kare gönderilmez (ağı yormasın) ama 2 sn'de bir yine gönderilir: konsol
+    // açıldığında ya da bir kare kaybolduğunda görüntü takılı kalmasın.
     private async Task RemoteScreenLoopAsync()
     {
         byte[]? last = null;
+        var lastSent = DateTime.MinValue;
         while (_remote && !_cts.IsCancellationRequested)
         {
             try
             {
                 if (_conn.IsConnected)
                 {
-                    var (jpeg, w, h) = ScreenCapture.CaptureJpeg(maxWidth: 1600, quality: 65, drawCursor: true);
-                    if (last is null || !jpeg.AsSpan().SequenceEqual(last))
+                    var (jpeg, w, h) = ScreenCapture.CaptureJpeg(maxWidth: 1920, quality: 75, drawCursor: true);
+                    if (last is null || !jpeg.AsSpan().SequenceEqual(last) || DateTime.UtcNow - lastSent > TimeSpan.FromSeconds(2))
                     {
                         last = jpeg;
+                        lastSent = DateTime.UtcNow;
                         await _conn.SendScreenShotAsync(jpeg, w, h, _cts.Token);
                     }
                 }
             }
             catch { }
-            try { await Task.Delay(250, _cts.Token); } catch { break; }
+            try { await Task.Delay(200, _cts.Token); } catch { break; }
         }
     }
 
@@ -468,14 +486,73 @@ public sealed class TrayApp : ApplicationContext
         try
         {
             if (chunk.Purpose == FilePurpose.Update)
+            {
+                if (chunk.Index == 0) UpdateStatus.Write("Güncelleme dosyası alınıyor…");
                 done = _files.Add(chunk with { FileName = Path.GetFileName(MachinePaths.UpdateExe) }, MachinePaths.UpdateDir, overwrite: true);
+                if (done is not null) UpdateStatus.Write($"Güncelleme dosyası alındı ({new FileInfo(done).Length / 1024 / 1024} MB)");
+            }
             else
                 done = _files.Add(chunk, StudentFolders.Incoming, overwrite: false);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (chunk.Purpose == FilePurpose.Update) UpdateStatus.Write("HATA: güncelleme dosyası yazılamadı: " + ex.Message);
+        }
         if (done is not null && chunk.Purpose != FilePurpose.Update)
             _ui.BeginInvoke(() => Notify("Öğretmenden dosya geldi", Path.GetFileName(done)));
     }
+
+    // Bilgisayar açıldıktan sonraki İLK başlayışta Kürsü klasörünü boşalt (ayar açıksa). Aynı açılışta
+    // uygulama yeniden başlarsa (güncelleme, çökme, izleyici) silmez. --test modunda geliştiricinin
+    // masaüstüne dokunmaz.
+    private void CleanFoldersOnBoot()
+    {
+        try
+        {
+            if (!_settings.CleanOnStart || Watchdog.Disabled) return;
+            var logon = LogonTimeUtc();
+            if ((logon - _settings.LastCleanLogonUtc).Duration() < TimeSpan.FromMinutes(1)) return; // bu oturumda yapıldı
+            StudentFolders.Clear();
+            _settings.LastCleanLogonUtc = logon;
+            _settings.Save();
+        }
+        catch { }
+    }
+
+    // Bu Windows oturumunun açılış zamanı (UTC). "Hızlı başlatma" açıkken bilgisayarın açılış sayacı
+    // kapatıp açmada sıfırlanmaz, ama kapatma her zaman oturumu kapatır; bu yüzden oturum zamanı.
+    private static DateTime LogonTimeUtc()
+    {
+        try
+        {
+            if (WTSQuerySessionInformation(IntPtr.Zero, -1, 24 /* WTSSessionInfo */, out var buf, out _))
+            {
+                try
+                {
+                    var info = System.Runtime.InteropServices.Marshal.PtrToStructure<WTSINFO>(buf);
+                    if (info.LogonTime > 0) return DateTime.FromFileTimeUtc(info.LogonTime);
+                }
+                finally { WTSFreeMemory(buf); }
+            }
+        }
+        catch { }
+        return DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64); // yedek: açılış zamanı
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct WTSINFO
+    {
+        public int State, SessionId, IncomingBytes, OutgoingBytes, IncomingFrames, OutgoingFrames, IncomingCompressedBytes, OutgoingCompressedBytes;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string WinStationName;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 17)] public string Domain;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 21)] public string UserName;
+        public long ConnectTime, DisconnectTime, LastInputTime, LogonTime, CurrentTime;
+    }
+
+    [System.Runtime.InteropServices.DllImport("wtsapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool WTSQuerySessionInformation(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
+    [System.Runtime.InteropServices.DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr memory);
 
     // "Öğretmene Gönder" klasöründeki dosyaları öğretmene gönder.
     private async Task SendOutgoingFilesAsync()

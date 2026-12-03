@@ -14,6 +14,7 @@ public sealed class ServerSettings
     public int TotalPcs { get; set; }          // 0 = girilmedi
     public string ClassName { get; set; } = ""; // ör. "Bilişim Lab 1"
     public bool HideOffline { get; set; }        // ızgarada çevrimdışı bilgisayarları gizle
+    public bool CleanOnStart { get; set; } = true; // öğrenci bilgisayarı açılınca Kürsü klasörünü boşalt
     public int ProjectQuality { get; set; } = 1; // ekran yansıtma: 0 standart, 1 yüksek, 2 çok yüksek
     // Görülen bilgisayarların ağ kartı adresleri (toplu açma için; konsol kapalıyken de hatırlanır).
     public Dictionary<string, KnownPc> KnownPcs { get; set; } = new();

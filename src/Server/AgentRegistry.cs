@@ -38,6 +38,7 @@ public sealed class AgentInfo
     public string AppVersion { get; set; } = "";
     public bool WaitingLogin { get; set; } // giriş ekranı açık (öğretmen izni bekliyor)
     public bool Projecting { get; set; }   // öğretmen ekranı gösteriliyor (1.3.4+ ajanlar bildirir)
+    public string? UpdateStatus { get; set; } // son bildirilen güncelleme durumu (1.4.4+)
     public bool Muted { get; set; }        // ses kapalı (1.4+ ajanlar bildirir)
     public DateTime LastStateUtc { get; set; } // son durum bildirimi (kalp atışı) zamanı
     public bool Locked { get; set; }

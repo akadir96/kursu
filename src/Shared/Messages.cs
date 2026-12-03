@@ -53,7 +53,9 @@ public record Heartbeat(
     // Öğretmen ekranı (tam ekran ya da pencere) gösteriliyor. Konsol "durdur" dediği hâlde true gelirse
     // durdurma komutunu yeniden gönderir (1.3.4+).
     [property: JsonPropertyName("projecting")] bool Projecting = false,
-    [property: JsonPropertyName("muted")] bool Muted = false // ses öğretmence kapatıldı (1.4+)
+    [property: JsonPropertyName("muted")] bool Muted = false, // ses öğretmence kapatıldı (1.4+)
+    // Uzaktan güncellemenin son durumu (son 30 dk; yoksa null). Öğretmen "Son olaylar"da görür (1.4.4+).
+    [property: JsonPropertyName("updateStatus")] string? UpdateStatus = null
 );
 
 // Öğrencinin öğretmenden izin isteği.
@@ -166,6 +168,10 @@ public static class CmdAction
     public const string SetCaptureMs = "set_capture_ms";  // otomatik ekran görüntüsü aralığı (text: ms)
     public const string SetUnlockCode = "set_unlock_code"; // kilit açma kodunu değiştir (text: kod)
     public const string CollectFiles = "collect_files";   // "Öğretmene Gönder" klasöründekileri gönder
+    // Masaüstündeki Kürsü klasörünün İÇİNDEKİLERİN HEPSİNİ sil (klasörler boş olarak kalır) (1.4.4+).
+    public const string CleanFolders = "clean_folders";
+    // Bilgisayar açılınca Kürsü klasörü boşaltılsın mı (text: "1" / "0") (1.4.4+).
+    public const string SetCleanOnStart = "set_clean_on_start";
     // Öğretmen 15 sn'de bir gönderir: öğrenci, sessiz kalan (kopmuş) bağlantıyı anlayıp yeniden bağlanır.
     public const string Ping = "ping";
     // Ses: öğrenci hoparlörünü kapat (açamaz, 1 sn'de bir yeniden kapatılır) / serbest bırak.

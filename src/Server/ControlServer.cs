@@ -22,7 +22,8 @@ public sealed class ControlServer
     public event Action<ScreenShot>? OnScreenShot;
     public event Action<string>? OnAgentHello; // agentId: ajan bağlandı/tanıttı
     public event Action<string, FileChunk>? OnFileChunk; // agentId, öğrenciden gelen dosya parçası
-    public event Action<string>? OnRejected;              // sınıf kodu olmadığı için geri çevrilen PC adı
+    public event Action<string, string>? OnUpdateStatus;  // PC adı, güncelleme durumu (değişince)
+    public event Action<string>? OnRejected;             // sınıf kodu olmadığı için geri çevrilen PC adı
     public event Action<string, ChatMessage>? OnChat;     // agentId, öğrenciden sohbet
     public event Action<string, bool>? OnHelp;            // agentId, vazgeçti mi
     public event Action<string, string, string[]>? OnMacs; // agentId, PC adı, MAC'ler (toplu açma için)
@@ -103,6 +104,11 @@ public sealed class ControlServer
                             info.WaitingLogin = hb.WaitingLogin;
                             info.Projecting = hb.Projecting;
                             info.Muted = hb.Muted;
+                            if (hb.UpdateStatus is not null && hb.UpdateStatus != info.UpdateStatus)
+                            {
+                                info.UpdateStatus = hb.UpdateStatus;
+                                OnUpdateStatus?.Invoke(info.PcName, hb.UpdateStatus);
+                            }
                             info.LastStateUtc = DateTime.UtcNow;
                             info.Online = true;
                             info.LastSeenUtc = DateTime.UtcNow;

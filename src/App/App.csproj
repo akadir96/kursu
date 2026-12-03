@@ -19,8 +19,8 @@
     <AssemblyTitle>Kürsü Sınıf Yönetim Sistemi</AssemblyTitle>
     <Company>Kürsü</Company>
     <!-- Uzaktan güncelleme sürümü buradan okur: her dağıtımda artırın. -->
-    <Version>1.4.3</Version>
-    <!-- Sürüm "1.4.3+<git kaydı>" değil, sade "1.4.3" görünsün. -->
+    <Version>1.4.4</Version>
+    <!-- Sürüm "1.4.4+<git kaydı>" değil, sade "1.4.4" görünsün. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Agent ve Server de exe projesi; tek pakete gömülebilmeleri için. -->
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>

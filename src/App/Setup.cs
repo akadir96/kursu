@@ -101,8 +101,9 @@ public static class Setup
         try
         {
             Log($"=== Uzaktan güncelleme başladı: {role.DisplayName} ({DateTime.Now})");
+            UpdateStatus.Write("Yönetici görevi güncellemeyi aldı, denetleniyor…");
             if (!File.Exists(MachinePaths.UpdateExe))
-            { Log("Güncelleme dosyası yok"); return 1; }
+            { Fail("güncelleme dosyası yok"); return 1; }
 
             // 1) Öğrencilerin yazabildiği klasörden güvenli yere kopyala, denetimi KOPYADA yap
             //    (denetimden sonra dosya değiştirilemesin).
@@ -112,13 +113,14 @@ public static class Setup
             {
                 // İmza geldiyse doğrula (eski konsollarla uyum). Geçersizse reddet.
                 if (!UpdateCrypto.Verify(File.ReadAllBytes(secure), File.ReadAllBytes(MachinePaths.UpdateSig), EmbeddedKey.PublicPem))
-                { Log("İMZA GEÇERSİZ: güncelleme reddedildi"); return 1; }
+                { Fail("imza geçersiz, güncelleme reddedildi"); return 1; }
                 Log("İmza doğru");
             }
             // 1.3.3+: imza zorunlu değil (kullanıcı kararı); dosya bir Kürsü kurulum dosyası olmalı.
             if (info.ProductName != Brand.FullName || !Version.TryParse(info.FileVersion, out _))
-            { Log($"Kürsü kurulum dosyası değil (ürün: '{info.ProductName}'): reddedildi"); return 1; }
+            { Fail($"Kürsü kurulum dosyası değil (ürün: '{info.ProductName}')"); return 1; }
             Log($"Güncelleme sürümü {info.FileVersion}");
+            UpdateStatus.Write($"Kuruluyor: {info.FileVersion}…");
 
             // 2) İzleyici bu sırada uygulamayı yeniden açmasın.
             File.WriteAllText(lockFile, DateTime.UtcNow.ToString("o"));
@@ -135,11 +137,13 @@ public static class Setup
             if (code != 0) throw new InvalidOperationException($"Yeni sürümün kurulum adımı başarısız ({code})");
 
             Log("=== Uzaktan güncelleme tamamlandı");
+            UpdateStatus.Write($"Kuruldu: {info.FileVersion}, uygulama yeniden başlıyor…");
             return 0;
         }
         catch (Exception ex)
         {
             Log("HATA: " + ex);
+            UpdateStatus.Write("HATA (kurulum): " + ex.Message);
             // Geri al: eski sürüm yerine dönsün.
             if (backup is not null && File.Exists(backup))
                 try { File.Copy(backup, role.InstalledExe, overwrite: true); Log("Eski sürüm geri kondu"); } catch { }
@@ -152,6 +156,8 @@ public static class Setup
             TryDelete(MachinePaths.UpdateExe);
             TryDelete(MachinePaths.UpdateSig);
         }
+
+        static void Fail(string why) { Log("HATA: " + why); UpdateStatus.Write("HATA: " + why); }
     }
 
     // Güncellemeden kalan eski exe'ler (çalışırken silinemedilerse sonraki seferde).
