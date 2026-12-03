@@ -19,9 +19,8 @@ public static class Brand
         "Öğretmenden öğretmenlere — iyi dersler!";
     public const string Copyright = "© 2026 " + Author + " · GPL-3.0 lisansı";
 
-    // İstek ve öneriler için iletişim adresi — YER TUTUCU (example.com hiçbir kişiye ait olamaz).
-    // Gerçek adres belli olunca yalnız bu satırı değiştirin; Ayarlar > Hakkında buradan okur.
-    public const string ContactEmail = "oneri@example.com";
+    // İstek ve öneriler için Kürsü'nün iletişim adresi (tek yerde; Ayarlar > Hakkında buradan okur).
+    public const string ContactEmail = "kursu.sinif@gmail.com";
 }
 
 // Kurulum ile uygulamanın paylaştığı makine çapı yollar.

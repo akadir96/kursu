@@ -2,6 +2,9 @@
 
 Okul bilgisayar laboratuvarları için açık kaynak sınıf yönetim uygulaması (C# / .NET 8, WinForms).
 
+**⬇ [Kürsü'yü indir (son sürüm)](https://github.com/akadir96/kursu/releases/latest)** — `KursuKurulum.exe` dosyasını
+indirip çalıştırın, **Öğrenci** ya da **Öğretmen** seçin.
+
 Kürsü, Bilgisayar Öğretmeni **Abdulkadir Yavuz** tarafından, kendi sınıfının ihtiyaçlarından yola
 çıkılarak C# dilinde hazırlanmıştır.
 
@@ -91,10 +94,10 @@ Anahtar yerindeyse `build-installer.ps1` kurulum dosyasının yanına `KursuKuru
 
 ## Öneri ve istek
 
-Öneri ve istekleriniz için: **oneri@example.com**
+Öneri, istek ve hata bildirimleri için: **kursu.sinif@gmail.com**
 
-> Bu adres bir yer tutucudur, değiştirilecektir. Uygulamada tek yerde tanımlıdır:
-> `src/Shared/Brand.cs` içindeki `Brand.ContactEmail`.
+GitHub hesabınız varsa [Issues](https://github.com/akadir96/kursu/issues) bölümüne de yazabilirsiniz.
+Kürsü işinize yaradıysa sayfanın üstündeki ⭐ **Star** düğmesiyle destek olabilirsiniz.
 
 ## Lisans
 
