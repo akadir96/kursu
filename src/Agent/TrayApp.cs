@@ -437,6 +437,7 @@ public sealed class TrayApp : ApplicationContext
             if (top is null) { DesktopGuard.KeyBlocker.Disable(); return; }
             if (!Watchdog.Disabled || Environment.GetEnvironmentVariable("KURSU_TUS_ENGELI") == "1")
                 DesktopGuard.KeyBlocker.Enable(); // --test modunda geliştiricinin klavyesine dokunma
+            DesktopGuard.FullScreenPin.Apply(top); // küçültüldüyse / yarım ekrana alındıysa geri tam ekran
             DesktopGuard.KeepOnCurrentDesktop(top);
         }
         catch { }

@@ -37,6 +37,13 @@ public static class Setup
             Log($"=== {(update ? "Güncelleme ayarları" : "Kurulum")} başladı: {role.DisplayName} {AppVersion.Text} ({DateTime.Now})");
             var source = Environment.ProcessPath ?? throw new InvalidOperationException("exe yolu yok");
 
+            // Bir bilgisayar ya öğrenci ya öğretmen: diğer rol kuruluysa kurma (komut satırından da).
+            if (!update && role.BlockedReason is { } why)
+            {
+                Log("Kurulum engellendi: " + why);
+                return 3;
+            }
+
             Directory.CreateDirectory(role.InstallDir);
             if (!update) StopRunning(role, keepPid: 0);
             DeleteOldCopies(role);

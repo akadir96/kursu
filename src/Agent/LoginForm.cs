@@ -51,7 +51,9 @@ public sealed class LoginForm : Form
         UnlockCode = unlockCode;
 
         FormBorderStyle = FormBorderStyle.None;
-        WindowState = FormWindowState.Maximized;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = DesktopGuard.FullScreenPin.Target; // görev çubuğu dahil tüm ekran
+        _ = new DesktopGuard.FullScreenPin(this);    // yarım ekrana tutturma / küçültme yok
         TopMost = true;
         ShowInTaskbar = false;
         BackColor = Day.Bg;
@@ -401,7 +403,7 @@ public sealed class LoginForm : Form
     // Koruma: izin yokken ekran herhangi bir yolla gizlendiyse ya da küçültüldüyse geri getir.
     public void EnsureShown()
     {
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
+        DesktopGuard.FullScreenPin.Apply(this);
         if (!Visible) Show();
         TopMost = true;
         if (Form.ActiveForm != this) Activate();

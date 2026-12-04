@@ -43,7 +43,9 @@ public sealed class ProjectionForm : Form
         else
         {
             FormBorderStyle = FormBorderStyle.None;
-            WindowState = FormWindowState.Maximized;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = DesktopGuard.FullScreenPin.Target; // görev çubuğu dahil tüm ekran
+            _ = new DesktopGuard.FullScreenPin(this);    // yarım ekrana tutturma / küçültme yok
             ShowInTaskbar = false;
             Deactivate += (_, _) => { if (_active) BeginInvoke(() => { TopMost = true; Activate(); }); };
         }
@@ -114,8 +116,8 @@ public sealed class ProjectionForm : Form
     public void EnsureShown()
     {
         if (!_active) return;
-        if (WindowState == FormWindowState.Minimized)
-            WindowState = _windowed ? FormWindowState.Normal : FormWindowState.Maximized;
+        if (_windowed) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; }
+        else DesktopGuard.FullScreenPin.Apply(this);
         if (!Visible) Show();
         if (_windowed) { TopMost = true; return; } // pencerede odak çalma
         if (Form.ActiveForm != this) { TopMost = true; Activate(); }

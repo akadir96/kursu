@@ -67,8 +67,8 @@ internal sealed class SetupForm : Form
         var teacher = new OptionCard(Role.Teacher, "Öğretmen bilgisayarı",
             "Sınıfı yöneten konsol. Öğretmen masasındaki bilgisayara kurulur; Windows açılınca kendiliğinden açılır, masaüstüne kısayol eklenir.",
             Glyph.Person) { Location = new Point(Left0 + w + Ui.Px(16), y), Size = new Size(w, Ui.Px(200)) };
-        student.Click += (_, _) => _ = InstallAsync(Role.Student);
-        teacher.Click += (_, _) => _ = InstallAsync(Role.Teacher);
+        student.Click += (_, _) => TryInstall(Role.Student);
+        teacher.Click += (_, _) => TryInstall(Role.Teacher);
         _body.Controls.Add(student);
         _body.Controls.Add(teacher);
         y = student.Bottom + Ui.Px(16);
@@ -213,6 +213,14 @@ internal sealed class SetupForm : Form
     // İşler
     // =====================================================================
 
+    // Diğer rol kuruluysa kurma, nedenini göster.
+    private void TryInstall(Role role)
+    {
+        var why = role.BlockedReason;
+        if (why is not null) { ShowChoose(why); return; }
+        _ = InstallAsync(role);
+    }
+
     private async Task InstallAsync(Role role)
     {
         ShowWorking("Kuruluyor…", "Yönetici izni penceresi açılırsa \"Evet\"e basın.");
@@ -348,7 +356,7 @@ internal sealed class SetupForm : Form
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             Cursor = Cursors.Hand;
-            AccessibleName = title + (role.IsInstalled ? " (kurulu, yeniden kur)" : "");
+            AccessibleName = title + (role.IsInstalled ? " (kurulu, yeniden kur)" : role.BlockedReason is not null ? " (kurulamaz)" : "");
             AccessibleDescription = desc;
         }
 
@@ -375,6 +383,14 @@ internal sealed class SetupForm : Form
                 var chip = new Rectangle(Width - pad - tw, pad + Ui.Px(12), tw, Ui.Px(24));
                 Ui.DrawCard(g, chip, chip.Height / 2f, Ui.Hex("#ECFDF3"), Color.Transparent, 0);
                 TextRenderer.DrawText(g, "Kurulu", cf, chip, Ui.Hex("#15803D"), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            else if (_role.BlockedReason is not null)
+            {
+                using var cf = Ui.FSemi(12);
+                var tw = TextRenderer.MeasureText("Kurulamaz", cf).Width + Ui.Px(12);
+                var chip = new Rectangle(Width - pad - tw, pad + Ui.Px(12), tw, Ui.Px(24));
+                Ui.DrawCard(g, chip, chip.Height / 2f, Ui.Hex("#FEF2F2"), Color.Transparent, 0);
+                TextRenderer.DrawText(g, "Kurulamaz", cf, chip, Ui.Hex("#B91C1C"), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
             using var tf = Ui.F(17, FontStyle.Bold);

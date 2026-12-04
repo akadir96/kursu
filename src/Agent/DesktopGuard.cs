@@ -76,6 +76,63 @@ public static class DesktopGuard
         finally { probe.Close(); }
     }
 
+    // ---- Tam ekran sabitleme ----
+    // Görev Görünümü'nden (dokunmatik yüzeyde üç parmakla yukarı kaydırma ya da görev çubuğu düğmesi)
+    // pencere "Sola tuttur / Sağa tuttur" ile yarım ekrana küçültülüp yanında başka program
+    // kullanılabiliyordu. Bu sınıf pencerenin her konum/boyut değişikliğini birincil ekranın tamamına
+    // (görev çubuğu dahil) zorlar; küçültme, taşıma, yeniden boyutlandırma ve geri alma komutlarını yutar.
+    public sealed class FullScreenPin : NativeWindow
+    {
+        private const int WM_WINDOWPOSCHANGING = 0x0046;
+        private const int WM_SYSCOMMAND = 0x0112;
+        private const int SC_SIZE = 0xF000, SC_MOVE = 0xF010, SC_MINIMIZE = 0xF020, SC_RESTORE = 0xF120;
+        private const int SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002;
+
+        private readonly Func<bool> _enabled;
+
+        // enabled: false dönerse pencere serbest bırakılır (ör. yansıtmanın pencere modu).
+        public FullScreenPin(Form form, Func<bool>? enabled = null)
+        {
+            _enabled = enabled ?? (() => true);
+            form.HandleCreated += (_, _) => AssignHandle(form.Handle);
+            form.HandleDestroyed += (_, _) => ReleaseHandle();
+            if (form.IsHandleCreated) AssignHandle(form.Handle);
+        }
+
+        public static System.Drawing.Rectangle Target => Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 1024, 768);
+
+        // Pencereyi tam ekrana yerleştirir (görev çubuğunu da kaplar).
+        public static void Apply(Form form)
+        {
+            if (form.WindowState != FormWindowState.Normal) form.WindowState = FormWindowState.Normal;
+            if (form.Bounds != Target) form.Bounds = Target;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (_enabled())
+            {
+                if (m.Msg == WM_SYSCOMMAND)
+                {
+                    var cmd = (int)((long)m.WParam & 0xFFF0);
+                    if (cmd is SC_SIZE or SC_MOVE or SC_MINIMIZE or SC_RESTORE) return; // yut
+                }
+                else if (m.Msg == WM_WINDOWPOSCHANGING && m.LParam != IntPtr.Zero)
+                {
+                    var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+                    var t = Target;
+                    wp.x = t.X; wp.y = t.Y; wp.cx = t.Width; wp.cy = t.Height;
+                    wp.flags &= ~(SWP_NOSIZE | SWP_NOMOVE);
+                    Marshal.StructureToPtr(wp, m.LParam, false);
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy, flags; }
+    }
+
     // ---- Klavye engeli (WH_KEYBOARD_LL) ----
     public static class KeyBlocker
     {

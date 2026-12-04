@@ -22,7 +22,9 @@ public sealed class LockForm : Form
     public LockForm()
     {
         FormBorderStyle = FormBorderStyle.None;
-        WindowState = FormWindowState.Maximized;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = DesktopGuard.FullScreenPin.Target; // görev çubuğu dahil tüm ekran
+        _ = new DesktopGuard.FullScreenPin(this);    // yarım ekrana tutturma / küçültme yok
         TopMost = true;
         ShowInTaskbar = false;
         BackColor = Day.Bg;
@@ -207,7 +209,7 @@ public sealed class LockForm : Form
     public void EnsureShown()
     {
         if (!_active) return;
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
+        DesktopGuard.FullScreenPin.Apply(this);
         if (!Visible) ShowOverlay();
         else if (Form.ActiveForm != this) { TopMost = true; Activate(); }
     }

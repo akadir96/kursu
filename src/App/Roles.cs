@@ -39,4 +39,15 @@ public sealed record Role(
     // Açılışta başlama kaydının adı (HKLM\...\Run). Öğrencide Agent/AutoStart.cs ile aynı: "KursuOgrenci".
     public string RunValue => ProcessName;
     public bool IsInstalled => File.Exists(InstalledExe);
+
+    // Diğer rol. Bir bilgisayarda yalnız biri kurulu olabilir: öğrenci bilgisayarına öğretmen
+    // konsolu (ya da tersi) kurulup sınıf karışmasın.
+    public Role Other => this == Student ? Teacher : Student;
+    public string ShortName => this == Student ? "öğrenci" : "öğretmen";
+
+    // Kurulum engelleniyorsa açıklaması, değilse null.
+    public string? BlockedReason => Other.IsInstalled
+        ? $"Bu bilgisayarda {Other.ShortName} uygulaması kurulu, {ShortName} uygulaması kurulamaz. " +
+          $"Bir bilgisayar ya öğrenci ya öğretmen bilgisayarı olabilir."
+        : null;
 }
