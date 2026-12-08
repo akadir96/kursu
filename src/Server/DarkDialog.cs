@@ -43,6 +43,42 @@ internal static class DarkDialog
         return f.ShowDialog(owner) == DialogResult.OK;
     }
 
+    // Onay + bir seçenek kutusu. Seçenek işaretlenince onay düğmesi kırmızı olur ve metni değişir.
+    // Vazgeçilirse (false, _).
+    public static (bool ok, bool option) ConfirmWithOption(IWin32Window? owner, string title, string message,
+        string okText, string optionText, string optionHint, string okTextWithOption)
+    {
+        using var f = NewForm(title, 480);
+        var w = f.ClientSize.Width - Ui.Px(48);
+        var y = Ui.Px(24);
+        var head = new Label { Text = title, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, Ui.Px(28)), ForeColor = Theme.Text, Font = Ui.F(18, FontStyle.Bold), BackColor = Theme.Panel };
+        y += Ui.Px(38);
+        var msgSize = TextRenderer.MeasureText(message, Ui.F(14), new Size(w, 0), TextFormatFlags.WordBreak);
+        var msg = new Label { Text = message, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, msgSize.Height + Ui.Px(4)), ForeColor = Theme.TextSoft, Font = Ui.F(14), BackColor = Theme.Panel };
+        y += msg.Height + Ui.Px(14);
+        var box = new CheckBox { Text = optionText, AutoSize = true, Location = new Point(Ui.Px(24), y), ForeColor = Theme.Text, Font = Ui.F(14), BackColor = Theme.Panel };
+        y += Ui.Px(28);
+        var hintSize = TextRenderer.MeasureText(optionHint, Ui.F(12), new Size(w - Ui.Px(20), 0), TextFormatFlags.WordBreak);
+        var hint = new Label { Text = optionHint, AutoSize = false, Location = new Point(Ui.Px(44), y), Size = new Size(w - Ui.Px(20), hintSize.Height + Ui.Px(4)), ForeColor = Theme.TextSoft, Font = Ui.F(12), BackColor = Theme.Panel };
+        y += hint.Height + Ui.Px(20);
+
+        var (ok, cancel) = AddButtons(f, y, okText, Theme.Blue);
+        var right = ok.Right;
+        box.CheckedChanged += (_, _) =>
+        {
+            ok.Text = box.Checked ? okTextWithOption : okText;
+            ok.Fill = box.Checked ? Theme.Red : Theme.Blue;
+            ok.FitWidth();
+            ok.Left = right - ok.Width;
+            cancel.Left = ok.Left - Ui.Px(10) - cancel.Width;
+            ok.Invalidate();
+        };
+        f.Controls.AddRange(new Control[] { head, msg, box, hint });
+        f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + Ui.Px(24));
+        var result = f.ShowDialog(owner) == DialogResult.OK;
+        return (result, result && box.Checked);
+    }
+
     private static Form NewForm(string title, int widthCss)
     {
         var f = new Form

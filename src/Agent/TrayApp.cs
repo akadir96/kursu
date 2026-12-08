@@ -167,6 +167,16 @@ public sealed class TrayApp : ApplicationContext
 
     private void HandleCommand(Command cmd)
     {
+        // Klasör temizliği HEMEN (alma iş parçacığında) yapılır: "önce temizle, sonra gönder"de
+        // arkasından gelen dosya parçaları da bu iş parçacığında yazılır; sıra korunur, yeni dosya silinmez.
+        if (cmd.Action == CmdAction.CleanFolders)
+        {
+            var n = StudentFolders.Clear();
+            _ui.BeginInvoke(() => Notify($"{Brand.Name} klasörü temizlendi",
+                n > 0 ? $"Öğretmen {Brand.Name} klasörünü boşalttı ({n} öğe silindi)." : $"{Brand.Name} klasörü zaten boştu."));
+            return;
+        }
+
         // Her komutu UI iş parçacığında uygula.
         _ui.BeginInvoke(() =>
         {
@@ -207,10 +217,6 @@ public sealed class TrayApp : ApplicationContext
                     _ = SendOutgoingFilesAsync();
                     break;
 
-                case CmdAction.CleanFolders:
-                    var n = StudentFolders.Clear();
-                    Notify($"{Brand.Name} klasörü temizlendi", n > 0 ? $"Öğretmen {Brand.Name} klasörünü boşalttı ({n} öğe silindi)." : $"{Brand.Name} klasörü zaten boştu.");
-                    break;
 
                 case CmdAction.SetCleanOnStart:
                     var on = cmd.Text == "1";

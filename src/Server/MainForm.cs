@@ -773,12 +773,24 @@ public sealed partial class MainForm : Form
         }
 
         var who = agentId is null ? $"{targets.Count} bilgisayara" : $"{targets[0].PcName} bilgisayarına";
-        Log($"{paths.Length} dosya {who} gönderiliyor…");
+        var names = string.Join(", ", paths.Take(3).Select(Path.GetFileName)) + (paths.Length > 3 ? $" ve {paths.Length - 3} dosya daha" : "");
+        var (go, clean) = DarkDialog.ConfirmWithOption(this, "Dosya gönder",
+            $"{names} → {who}. Dosyalar öğrencinin masaüstündeki \"{Brand.Name}\" klasörüne gelir.",
+            "Gönder",
+            $"Önce {Brand.Name} klasöründeki her şeyi sil",
+            "Eski dosyalar ve toplanmamış ödevler silinir, geri alınamaz. Öğrenci yalnız yeni gönderilenleri görür.",
+            "Sil ve gönder");
+        if (!go) return;
+
+        Log($"{paths.Length} dosya {who} gönderiliyor" + (clean ? $" (önce {Brand.Name} klasörü temizleniyor)…" : "…"));
         _ = Task.Run(async () =>
         {
             var ok = 0;
             foreach (var a in targets)
             {
+                // Temizlik komutu dosyalardan ÖNCE aynı bağlantıdan gider; öğrenci sırayla işler.
+                if (clean)
+                    try { await _server.SendAsync(a.AgentId, new Command(CmdAction.CleanFolders), _cts.Token); } catch { }
                 var all = true;
                 foreach (var p in paths)
                     try { all &= await _server.SendFileAsync(a.AgentId, p, _cts.Token); } catch { all = false; }
