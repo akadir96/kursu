@@ -32,8 +32,15 @@ public sealed class AgentRegistry
 public sealed class AgentInfo
 {
     public required string AgentId { get; init; }
-    public required string PcName { get; set; }
-    public string StudentName { get; set; } = "";
+
+    // Görünen adlar: öğretmenin verdiği takma ad varsa o (NameAliases, yalnız bu konsolda), yoksa asıl ad.
+    private string _pc = "";
+    public required string PcName { get => NameAliases.Pc(AgentId) ?? _pc; set => _pc = value ?? ""; }
+    public string RealPcName => _pc;
+    private string _student = "";
+    public string StudentName { get => NameAliases.StudentDisplay(_student); set => _student = value ?? ""; }
+    public string RealStudentName => _student;
+    public string ClassName { get; set; } = ""; // öğrencinin giriş ekranında seçtiği sınıf (1.4.7+)
     public string ForegroundApp { get; set; } = "";
     public string AppVersion { get; set; } = "";
     public bool WaitingLogin { get; set; } // giriş ekranı açık (öğretmen izni bekliyor)

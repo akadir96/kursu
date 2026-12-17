@@ -38,7 +38,8 @@ public sealed class PcTile : Control
         var changed = PcName != a.PcName || Status != status || StatusText != statusText;
         PcName = a.PcName;
         App = string.IsNullOrWhiteSpace(a.ForegroundApp) ? "—" : a.ForegroundApp;
-        var sub = string.IsNullOrWhiteSpace(a.StudentName) ? App : a.StudentName;
+        var sub = string.IsNullOrWhiteSpace(a.StudentName) ? App
+            : string.IsNullOrEmpty(a.ClassName) ? a.StudentName : $"{a.StudentName} · {a.ClassName}";
         changed |= SubLine != sub;
         SubLine = sub;
         Status = status;

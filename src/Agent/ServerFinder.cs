@@ -4,32 +4,86 @@ using ClassroomControl.Shared;
 
 namespace ClassroomControl.Agent;
 
-// Öğrenci tarafı: öğretmenin UDP duyurularını dinler ve sunucuyu bulur.
-// Sabit IP gerekmez; IP değişse bile bir sonraki duyuruda yeni adres öğrenilir.
-// Sınıf kodu varsa yalnız etiketi aynı olan öğretmen kabul edilir; doğrulamayı geçemeyen
-// (sahte) konsollar bir süre yok sayılır.
-public static class ServerFinder
+// Öğrenci tarafı: öğretmenlerin UDP duyurularını SÜREKLİ dinler ve o an ağda olan öğretmen
+// bilgisayarlarının listesini tutar. Sabit IP gerekmez; IP değişse bile bir sonraki duyuruda yeni
+// adres öğrenilir. Sınıf kodu varsa yalnız etiketi aynı olan öğretmenler listeye girer.
+// Giriş ekranı bu listeyi gösterir; öğrenci hangi öğretmene bağlanacağını seçebilir (1.4.7+).
+public sealed class ServerFinder
 {
-    public static async Task<ServerAnnouncement> WaitForServerAsync(string? classTag, Func<ServerAnnouncement, bool> isBlocked, CancellationToken ct)
+    // Son duyurudan bu kadar süre geçen öğretmen listeden düşer (duyuru 3 sn'de bir).
+    private static readonly TimeSpan Stale = TimeSpan.FromSeconds(12);
+
+    private readonly string? _classTag;
+    private readonly object _lock = new();
+    private readonly Dictionary<string, (ServerAnnouncement ann, DateTime seenUtc)> _servers = new();
+    private readonly SemaphoreSlim _arrived = new(0, int.MaxValue);
+    private string _sig = "";
+
+    public ServerFinder(string? classTag) => _classTag = classTag;
+
+    // Liste değişti (öğretmen geldi / gitti / adı değişti). Ağ iş parçacığından çağrılır.
+    public event Action? Changed;
+
+    public List<ServerAnnouncement> Current()
     {
-        using var udp = new UdpClient(Net.DiscoveryPort) { EnableBroadcast = true };
+        var now = DateTime.UtcNow;
+        lock (_lock)
+            return _servers.Values.Where(v => now - v.seenUtc < Stale).Select(v => v.ann)
+                .OrderBy(a => a.Name ?? a.Ip, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    public async Task RunAsync(CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
-            var result = await udp.ReceiveAsync(ct);
             try
             {
-                var msg = JsonSerializer.Deserialize<ServerAnnouncement>(result.Buffer);
-                if (msg is not { Role: "server" } || msg.Version != Net.ProtocolVersion) continue;
-                // Kodlu öğrenci yalnız aynı koddaki öğretmene, KODSUZ öğrenci yalnız kodsuz öğretmene bağlanır
-                // (kodlu bir sınıfın konsoluna yandaki kodsuz sınıfın bilgisayarları karışmasın).
-                if (msg.ClassTag != classTag) continue;
-                if (isBlocked(msg)) continue;
-                return msg;
+                using var udp = new UdpClient(Net.DiscoveryPort) { EnableBroadcast = true };
+                using var timer = new System.Threading.Timer(_ => CheckChanged(), null, 3000, 3000); // düşenleri bildir
+                while (!ct.IsCancellationRequested)
+                {
+                    var result = await udp.ReceiveAsync(ct);
+                    ServerAnnouncement? msg = null;
+                    try { msg = JsonSerializer.Deserialize<ServerAnnouncement>(result.Buffer); } catch { /* bozuk paket */ }
+                    if (msg is not { Role: "server" } || msg.Version != Net.ProtocolVersion) continue;
+                    // Kodlu öğrenci yalnız aynı koddaki öğretmene, KODSUZ öğrenci yalnız kodsuz öğretmene bağlanır
+                    // (kodlu bir sınıfın konsoluna yandaki kodsuz sınıfın bilgisayarları karışmasın).
+                    if (msg.ClassTag != _classTag) continue;
+                    lock (_lock) _servers[msg.ServerId] = (msg, DateTime.UtcNow);
+                    _arrived.Release();
+                    CheckChanged();
+                }
             }
-            catch
-            {
-                // Bozuk paket; dinlemeye devam et.
-            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { await Task.Delay(2000, ct); } // kapı geçici kullanılamıyorsa yeniden dene
+        }
+    }
+
+    private void CheckChanged()
+    {
+        var sig = string.Join("|", Current().Select(a => $"{a.ServerId}:{a.Name}:{a.Ip}"));
+        bool changed;
+        lock (_lock) { changed = sig != _sig; _sig = sig; }
+        if (changed) Changed?.Invoke();
+    }
+
+    // Bağlanılacak öğretmeni seçer. Tercih edilen (öğrencinin seçtiği / en son bağlanılan) öğretmen
+    // ağdaysa o; yoksa kısa bir süre bekleyip ilk bulunan. Engellenenler (doğrulaması başarısız) atlanır.
+    // Konsol yeniden açılınca kimliği değişir; aynı IP'deki konsol da aynı öğretmen sayılır.
+    public async Task<ServerAnnouncement> WaitForServerAsync(Func<ServerAnnouncement?> preferred, Func<ServerAnnouncement, bool> isBlocked, CancellationToken ct)
+    {
+        var start = DateTime.UtcNow;
+        while (!ct.IsCancellationRequested)
+        {
+            var list = Current().Where(s => !isBlocked(s)).ToList();
+            var want = preferred();
+            var pick = want is null ? null
+                : list.FirstOrDefault(s => s.ServerId == want.ServerId) ?? list.FirstOrDefault(s => s.Ip == want.Ip);
+            // Tercih edilen henüz duyulmadıysa birkaç saniye onu bekle (duyuru 3 sn'de bir).
+            if (pick is null && list.Count > 0 && (want is null || DateTime.UtcNow - start > TimeSpan.FromSeconds(4)))
+                pick = list[0];
+            if (pick is not null) return pick;
+            await _arrived.WaitAsync(TimeSpan.FromSeconds(1), ct);
         }
         throw new OperationCanceledException();
     }

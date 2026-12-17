@@ -230,6 +230,12 @@ public sealed class ControlServer
     }
 
     // İmzalı güncelleme paketini tüm bağlı ajanlara gönder.
+    // Sınıf / öğrenci listesi (giriş ekranı için). Eski ajan bu tipi tanımaz, yok sayar.
+    public Task<bool> SendRosterAsync(string agentId, Roster roster, CancellationToken ct) => WriteAsync(agentId, MsgType.Roster, roster, ct);
+
+    public Task BroadcastRosterAsync(Roster roster, CancellationToken ct)
+        => Task.WhenAll(OnlineIds().Select(id => SendRosterAsync(id, roster, ct)));
+
     public Task BroadcastUpdateAsync(UpdatePackage pkg, CancellationToken ct)
         => Task.WhenAll(OnlineIds().Select(id => WriteAsync(id, MsgType.Update, pkg, ct)));
 }

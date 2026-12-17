@@ -218,14 +218,46 @@ internal sealed class SetupForm : Form
     {
         var why = role.BlockedReason;
         if (why is not null) { ShowChoose(why); return; }
+        if (role == Role.Teacher && TeacherPassword.Required) { ShowPassword(null); return; }
         _ = InstallAsync(role);
     }
 
-    private async Task InstallAsync(Role role)
+    // Öğretmen kurulum şifresi.
+    private void ShowPassword(string? error)
+    {
+        Reset();
+        var y = StartY();
+        y = AddTitle("Öğretmen şifresi", y);
+        y = AddText("Öğretmen uygulamasını kurmak için şifreyi girin.", 15, Muted, y) + Ui.Px(16);
+        var box = new RoundTextBox(Card, Ui.Hex("#D1D5DB"), Text_, 15) { Location = new Point(Left0, y), Width = Ui.Px(260) };
+        box.Box.UseSystemPasswordChar = true;
+        box.Box.MaxLength = 64;
+        box.Box.AccessibleName = "Öğretmen şifresi";
+        _body.Controls.Add(box);
+        y = box.Bottom + Ui.Px(10);
+        if (error is not null) y = AddText(error, 13, Red, y) + Ui.Px(4);
+        y += Ui.Px(10);
+
+        void Submit()
+        {
+            var pw = box.Text;
+            if (!TeacherPassword.Check(pw)) { ShowPassword("Şifre yanlış."); return; }
+            _ = InstallAsync(Role.Teacher, pw);
+        }
+        var next = Primary("Kur", Blue, new Point(Left0, y));
+        next.Click += (_, _) => Submit();
+        var back = Secondary("Geri", new Point(next.Right + Ui.Px(10), y));
+        back.Click += (_, _) => ShowChoose(null);
+        AcceptButton = next;
+        BeginInvoke(() => box.Box.Focus());
+    }
+
+    private async Task InstallAsync(Role role, string? password = null)
     {
         ShowWorking("Kuruluyor…", "Yönetici izni penceresi açılırsa \"Evet\"e basın.");
-        // Sınıf kodu komut satırında görünmesin: geçici dosyayla aktar (kurulum okuyup siler).
+        // Sınıf kodu ve şifre komut satırında görünmesin: geçici dosyayla aktar (kurulum okuyup siler).
         var args = $"--do-install {role.Id}";
+        if (password is not null) args += $" --password-file \"{TeacherPassword.WriteTempFile(password)}\"";
         var code = ClassPairing.Normalize(_classCode);
         if (code.Length > 0)
         {

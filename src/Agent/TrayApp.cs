@@ -24,6 +24,10 @@ public sealed class TrayApp : ApplicationContext
     private readonly AgentSettings _settings = AgentSettings.Load();
     private readonly CancellationTokenSource _cts = new();
     private bool _granted; // bu oturumda izin verildi mi / kodla açıldı mı
+    // Öğrenci giriş ekranında başka öğretmen seçti: yeni bağlantı kurulana kadar (en çok 20 sn)
+    // giriş ekranı açık kalsın (en çok 30 sn); yoksa geçiş sırasında masaüstü birkaç saniye serbest kalırdı.
+    private DateTime _switchingUntil = DateTime.MinValue;
+    private bool NeedLogin => !_granted && (_conn.IsConnected || DateTime.UtcNow < _switchingUntil);
     private volatile int _captureMs = 10_000; // otomatik ekran görüntüsü aralığı (öğretmen ayarlar)
     // Komutlar arka plan iş parçacığından gelir; UI'ya bu kontrolle sıçrarız.
     private readonly Control _ui = new();
@@ -63,13 +67,20 @@ public sealed class TrayApp : ApplicationContext
         // Sunucu yoksa bu hiç tetiklenmez; bilgisayar kodsuz açık kalır.
         _conn.OnConnected += () => _ui.BeginInvoke(() =>
         {
+            _switchingUntil = DateTime.MinValue;
+            _login.SetRoster(null); // yeni öğretmenin listesi birazdan gelir
+            _login.SetServers(_conn.Finder.Current(), _conn.Current);
             if (!_granted) { _login.ResetForNewSession(); ApplyOverlayOrder(); }
         });
+        // Giriş ekranı: ağdaki öğretmen bilgisayarları ve seçilen öğretmenin sınıf listesi.
+        _conn.Finder.Changed += () => _ui.BeginInvoke(() => _login.SetServers(_conn.Finder.Current(), _conn.Current));
+        _conn.OnRoster += r => _ui.BeginInvoke(() => _login.SetRoster(r));
 
         // İmzalı güncelleme geldiğinde doğrula ve uygula.
         _conn.OnUpdate += pkg => _ui.BeginInvoke(() => UpdateApplier.Apply(pkg));
 
         // Paylaşılan klasör: masaüstünde "Kürsü" klasörü; öğretmenden gelen dosyalar buraya.
+        DesktopGuard.SnapBlocker.RestoreAfterCrash(); // önceki çalışma tutturmayı kapalı bıraktıysa geri aç
         CleanFoldersOnBoot();
         StudentFolders.Ensure();
         _conn.OnFileChunk += OnFileChunk;
@@ -117,6 +128,14 @@ public sealed class TrayApp : ApplicationContext
 
         _desktopTimer.Tick += (_, _) => DesktopTick();
         _desktopTimer.Start();
+
+        // Etkinlik kaydı: bu bilgisayarda, 30 gün (öğretmen konsoldan ister).
+        ActivityLog.Cleanup();
+        ActivityLog.Write("sistem", $"{Brand.Name} başladı (Windows kullanıcısı: {Environment.UserName})");
+        _ = Task.Run(() => new ActivityTracker().RunAsync(_cts.Token));
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, e) =>
+            ActivityLog.Write("sistem", e.Reason == Microsoft.Win32.SessionEndReasons.SystemShutdown ? "Bilgisayar kapatılıyor" : "Windows oturumu kapatılıyor");
+        _conn.OnConnected += () => ActivityLog.Write("sistem", $"Öğretmen bilgisayarına bağlandı: {TeacherName(_conn.Current)}");
 
         _ = _conn.RunForeverAsync(_cts.Token);
         _ = UpdateTrayLoopAsync();
@@ -177,9 +196,16 @@ public sealed class TrayApp : ApplicationContext
             return;
         }
 
+        if (cmd.Action == CmdAction.GetActivity)
+        {
+            _ = SendActivityAsync(cmd.Text);
+            return;
+        }
+
         // Her komutu UI iş parçacığında uygula.
         _ui.BeginInvoke(() =>
         {
+            LogCommand(cmd);
             switch (cmd.Action)
             {
                 case CmdAction.Lock:
@@ -348,7 +374,97 @@ public sealed class TrayApp : ApplicationContext
         var msg = secs > 0
             ? $"Öğretmen bilgisayarları {(restart ? "yeniden başlatıyor" : "kapatıyor")}. Bilgisayar {secs / 60.0:0.#} dakika sonra {what}; çalışmanızı kaydedin."
             : "";
-        RunShell("shutdown", $"{(restart ? "/r" : "/s")} /t {secs}" + (secs > 0 ? $" /c \"{msg}\"" : ""));
+        // Windows 11 shutdown /c uyarısını yalnız köşede küçük bir bildirim olarak gösteriyor: kendi
+        // penceremizle de göster ki öğrenci görsün.
+        if (secs > 0) { try { new MessageForm(msg).Show(); } catch { } }
+
+        var label = restart ? "Yeniden başlatma" : "Kapatma";
+        _ = Task.Run(async () =>
+        {
+            // Önceden zamanlanmış kapatma varsa iptal et: yoksa yeni komut "zaten zamanlanmış" (1190) diye reddedilir.
+            RunWait("shutdown", "/a");
+            // Hemen kapatmada /f: kaydedilmemiş dosyası olan programlar kapatmayı durdurmasın
+            // (öğretmen "kaydedilmemiş çalışmalar kaybolabilir" uyarısını onayladı). Gecikmelide /t>0 zaten zorlar.
+            var args = $"{(restart ? "/r" : "/s")} /t {secs}" + (secs == 0 ? " /f" : $" /c \"{msg}\"");
+            var code = RunWait("shutdown", args);
+            if (code == 0)
+            {
+                UpdateStatus.Write($"{label} komutu alındı" + (secs > 0 ? $" ({secs / 60.0:0.#} dk sonra)" : ""));
+                return;
+            }
+            // Öğrenci hesabının kapatma yetkisi yok (okul imajı) ya da başka bir engel: yönetici görevine bırak.
+            UpdateStatus.Write($"{label}: Windows izin vermedi (kod {code}), yönetici görevine bırakılıyor (en geç 1 dk)");
+            if (secs > 0) await Task.Delay(TimeSpan.FromSeconds(secs));
+            try
+            {
+                Directory.CreateDirectory(MachinePaths.DataDir);
+                File.WriteAllText(restart ? MachinePaths.RestartRequest : MachinePaths.PowerOffRequest, DateTime.Now.ToString("O"));
+            }
+            catch (Exception ex) { UpdateStatus.Write($"HATA: {label.ToLowerInvariant()} yapılamadı: {ex.Message}"); }
+        });
+    }
+
+    // Komutu penceresiz çalıştırır, çıkış kodunu döner (-1: çalıştırılamadı / zaman aşımı).
+    private static int RunWait(string file, string args)
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = file, Arguments = args, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+            });
+            if (p is null) return -1;
+            _ = p.StandardOutput.ReadToEndAsync(); _ = p.StandardError.ReadToEndAsync();
+            return p.WaitForExit(15_000) ? p.ExitCode : -1;
+        }
+        catch { return -1; }
+    }
+
+    private static string TeacherName(ServerAnnouncement? s) => s is null ? "?" : string.IsNullOrWhiteSpace(s.Name) ? s.Ip : s.Name!;
+
+    // Öğretmen işlemlerini etkinlik kaydına yaz. Konsol kaybolan komutları yeniden gönderdiğinden yalnız
+    // durumu gerçekten değiştirenler yazılır (ör. zaten kilitliyken gelen "kilitle" yazılmaz).
+    private void LogCommand(Command cmd)
+    {
+        string? text = cmd.Action switch
+        {
+            CmdAction.Lock when !LockState.IsLocked => "Öğretmen bilgisayarı kilitledi",
+            CmdAction.Unlock when LockState.IsLocked => "Öğretmen kilidi açtı",
+            CmdAction.YellowCard when !LockState.IsLocked => $"Öğretmen sarı kart verdi ({(int.TryParse(cmd.Text, out var s) ? $"{s / 60} dk" : "süreli")})",
+            CmdAction.Message => $"Öğretmen mesaj gönderdi: {Short(cmd.Text)}",
+            CmdAction.OpenSite => $"Öğretmen site açtırdı: {Short(cmd.Text)}",
+            CmdAction.CollectFiles => "Öğretmen dosyaları topladı",
+            CmdAction.ProjectStart when !_projection.IsActive && !_projectionWin.IsActive => "Öğretmen ekranını yansıtmaya başladı",
+            CmdAction.ProjectStop when _projection.IsActive || _projectionWin.IsActive => "Öğretmen ekran yansıtmayı bitirdi",
+            CmdAction.MuteOn when !LockState.Muted => "Öğretmen sesi kapattı",
+            CmdAction.MuteOff when LockState.Muted => "Öğretmen sesi açtı",
+            CmdAction.RemoteStart when !_remote => "Öğretmen uzaktan kontrol başlattı",
+            CmdAction.RemoteStop when _remote => "Öğretmen uzaktan kontrolü bitirdi",
+            CmdAction.Shutdown => "Öğretmen bilgisayarı kapattı",
+            CmdAction.Restart => "Öğretmen bilgisayarı yeniden başlattı",
+            CmdAction.AccessGranted when !_granted => $"Giriş onaylandı: {_loginWho}",
+            CmdAction.AccessDenied => $"Giriş reddedildi: {_loginWho}",
+            _ => null,
+        };
+        if (text is not null) ActivityLog.Write(cmd.Action is CmdAction.AccessGranted or CmdAction.AccessDenied ? "giris" : "ogretmen", text);
+    }
+
+    private static string Short(string? s) { s = (s ?? "").Trim(); return s.Length > 120 ? s[..120] + "…" : s; }
+
+    private string _loginWho = "";
+
+    // Öğretmenin istediği günün kaydını gönder.
+    private async Task SendActivityAsync(string? day)
+    {
+        try
+        {
+            var d = DateTime.TryParseExact(day, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var x) ? x : DateTime.Today;
+            var file = ActivityLog.FileToSend(d);
+            try { await _conn.SendFileAsync(file, _cts.Token, FilePurpose.Activity); }
+            finally { try { File.Delete(file); } catch { } }
+        }
+        catch { }
     }
 
     private void ToggleHelp()
@@ -399,7 +515,7 @@ public sealed class TrayApp : ApplicationContext
     private void ApplyOverlayOrder()
     {
         if (_login.IsDisposed) _login = CreateLogin();
-        var needLogin = _conn.IsConnected && !_granted;
+        var needLogin = NeedLogin;
 
         if (_projection.IsActive)
         {
@@ -426,7 +542,7 @@ public sealed class TrayApp : ApplicationContext
     {
         if (_projection.IsActive) return _projection;
         if (_lock.IsActive) return _lock;
-        if (_conn.IsConnected && !_granted && !_login.IsDisposed && _login.Visible) return _login;
+        if (NeedLogin && !_login.IsDisposed && _login.Visible) return _login;
         return null;
     }
 
@@ -440,9 +556,12 @@ public sealed class TrayApp : ApplicationContext
             if (LockState.Muted && ++_muteTick % 3 == 0) AudioMute.Enforce(true);
             var top = TopOverlay();
             _covers.Update(top); // ikinci (ve sonraki) monitörleri de kapat
-            if (top is null) { DesktopGuard.KeyBlocker.Disable(); return; }
+            if (top is null) { DesktopGuard.KeyBlocker.Disable(); DesktopGuard.SnapBlocker.Disable(); return; }
             if (!Watchdog.Disabled || Environment.GetEnvironmentVariable("KURSU_TUS_ENGELI") == "1")
+            {
                 DesktopGuard.KeyBlocker.Enable(); // --test modunda geliştiricinin klavyesine dokunma
+                DesktopGuard.SnapBlocker.Enable(); // yarım ekrana tutturma kapalı (ekran kapanınca geri açılır)
+            }
             DesktopGuard.FullScreenPin.Apply(top); // küçültüldüyse / yarım ekrana alındıysa geri tam ekran
             DesktopGuard.KeepOnCurrentDesktop(top);
         }
@@ -465,8 +584,21 @@ public sealed class TrayApp : ApplicationContext
     private LoginForm CreateLogin()
     {
         var f = new LoginForm(_settings.UnlockCode);
-        f.OnRequestAccess += name => _ = _conn.SendAccessRequestAsync(name, _cts.Token);
-        f.OnUnlocked += () => { _granted = true; f.Hide(); };
+        f.OnRequestAccess += (name, cls) =>
+        {
+            _loginWho = cls is null ? name : $"{name} · {cls}";
+            ActivityLog.Write("giris", $"İzin istendi: {_loginWho} (öğretmen: {TeacherName(_conn.Current)})");
+            _ = _conn.SendAccessRequestAsync(name, cls, _cts.Token);
+        };
+        f.OnChooseServer += s =>
+        {
+            if (_conn.Current?.ServerId == s.ServerId) return;
+            _switchingUntil = DateTime.UtcNow.AddSeconds(30);
+            _conn.SwitchTo(s);
+            f.SetServers(_conn.Finder.Current(), null, connectingTo: s);
+        };
+        f.SetServers(_conn?.Finder.Current() ?? new(), _conn?.Current);
+        f.OnUnlocked += () => { _granted = true; f.Hide(); ActivityLog.Write("giris", "Kilit açma koduyla giriş yapıldı"); };
         return f;
     }
 
@@ -506,7 +638,10 @@ public sealed class TrayApp : ApplicationContext
             if (chunk.Purpose == FilePurpose.Update) UpdateStatus.Write("HATA: güncelleme dosyası yazılamadı: " + ex.Message);
         }
         if (done is not null && chunk.Purpose != FilePurpose.Update)
+        {
+            ActivityLog.Write("ogretmen", $"Öğretmen dosya gönderdi: {Path.GetFileName(done)}");
             _ui.BeginInvoke(() => Notify("Öğretmenden dosya geldi", Path.GetFileName(done)));
+        }
     }
 
     // Bilgisayar açıldıktan sonraki İLK başlayışta Kürsü klasörünü boşalt (ayar açıksa). Aynı açılışta
@@ -630,6 +765,7 @@ public sealed class TrayApp : ApplicationContext
     {
         if (disposing)
         {
+            DesktopGuard.SnapBlocker.Disable(); // kapanırken tutturmayı geri aç
             _cts.Cancel();
             _tray.Visible = false;
             _tray.Dispose();

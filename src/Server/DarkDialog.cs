@@ -9,14 +9,15 @@ namespace ClassroomControl.Server;
 internal static class DarkDialog
 {
     // Metin iste (mesaj, site adresi…). Vazgeçilirse null.
-    public static string? Prompt(IWin32Window? owner, string title, string label, string okText = "Gönder", string placeholder = "")
+    public static string? Prompt(IWin32Window? owner, string title, string label, string okText = "Gönder", string placeholder = "", string initial = "", int maxLength = 0)
     {
         using var f = NewForm(title, 460);
         var y = Ui.Px(24);
         var lbl = new Label { Text = label, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(f.ClientSize.Width - Ui.Px(48), Ui.Px(22)), ForeColor = Theme.TextSoft, Font = Ui.F(14), BackColor = Theme.Panel };
         y += Ui.Px(30);
-        var tb = new RoundTextBox(Theme.Bg, Theme.BorderStrong, Theme.Text) { Location = new Point(Ui.Px(24), y), Width = f.ClientSize.Width - Ui.Px(48) };
+        var tb = new RoundTextBox(Theme.Bg, Theme.BorderStrong, Theme.Text) { Location = new Point(Ui.Px(24), y), Width = f.ClientSize.Width - Ui.Px(48), Text = initial };
         tb.Box.PlaceholderText = placeholder;
+        if (maxLength > 0) tb.Box.MaxLength = maxLength;
         y += tb.Height + Ui.Px(20);
 
         var (ok, cancel) = AddButtons(f, y, okText, Theme.Blue);
@@ -41,6 +42,47 @@ internal static class DarkDialog
         f.Controls.AddRange(new Control[] { head, msg });
         f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + Ui.Px(24));
         return f.ShowDialog(owner) == DialogResult.OK;
+    }
+
+    // Bilgisayara / öğrenciye takma ad. studentTyped null ise öğrenci alanı gösterilmez.
+    // Vazgeçilirse null. Boş bırakılan alan: asıl ad geri gelir.
+    public static (string pc, string? student)? Rename(IWin32Window? owner, string realPc, string currentPc, string? studentTyped, string? currentStudent)
+    {
+        using var f = NewForm("Adını değiştir", 460);
+        var w = f.ClientSize.Width - Ui.Px(48);
+        var y = Ui.Px(24);
+        var head = new Label { Text = "Adını değiştir", AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, Ui.Px(28)), ForeColor = Theme.Text, Font = Ui.F(18, FontStyle.Bold), BackColor = Theme.Panel };
+        y += Ui.Px(34);
+        const string note = "Yeni ad yalnız bu bilgisayarda (öğretmen konsolunda) görünür; öğrenci bilgisayarında bir şey değişmez. Boş bırakırsanız asıl ad görünür.";
+        var noteH = TextRenderer.MeasureText(note, Ui.F(12), new Size(w, 0), TextFormatFlags.WordBreak).Height;
+        var noteLbl = new Label { Text = note, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, noteH + Ui.Px(4)), ForeColor = Theme.TextSoft, Font = Ui.F(12), BackColor = Theme.Panel };
+        y += noteLbl.Height + Ui.Px(14);
+        f.Controls.AddRange(new Control[] { head, noteLbl });
+
+        RoundTextBox Field(string label, string hint, string value)
+        {
+            f.Controls.Add(new Label { Text = label, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, Ui.Px(22)), ForeColor = Theme.Text, Font = Ui.FSemi(13), BackColor = Theme.Panel });
+            y += Ui.Px(24);
+            var tb = new RoundTextBox(Theme.Bg, Theme.BorderStrong, Theme.Text) { Location = new Point(Ui.Px(24), y), Width = w, Text = value };
+            tb.Box.MaxLength = 40;
+            tb.Box.PlaceholderText = hint;
+            f.Controls.Add(tb);
+            y += tb.Height + Ui.Px(4);
+            f.Controls.Add(new Label { Text = "Asıl ad: " + hint, AutoSize = false, Location = new Point(Ui.Px(24), y), Size = new Size(w, Ui.Px(18)), ForeColor = Theme.TextSoft, Font = Ui.F(11), BackColor = Theme.Panel });
+            y += Ui.Px(26);
+            return tb;
+        }
+
+        var pc = Field("Bilgisayar adı", realPc, currentPc == realPc ? "" : currentPc);
+        RoundTextBox? st = studentTyped is null ? null
+            : Field("Öğrenci adı", studentTyped, currentStudent == studentTyped ? "" : currentStudent ?? "");
+        y += Ui.Px(6);
+
+        var (ok, _) = AddButtons(f, y, "Kaydet", Theme.Blue);
+        f.ClientSize = new Size(f.ClientSize.Width, ok.Bottom + Ui.Px(24));
+        f.Shown += (_, _) => pc.Box.Focus();
+        if (f.ShowDialog(owner) != DialogResult.OK) return null;
+        return (pc.Text.Trim(), st?.Text.Trim());
     }
 
     // Onay + bir seçenek kutusu. Seçenek işaretlenince onay düğmesi kırmızı olur ve metni değişir.

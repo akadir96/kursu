@@ -17,7 +17,20 @@ public record ServerAnnouncement(
     [property: JsonPropertyName("ip")] string Ip,
     [property: JsonPropertyName("port")] int Port,
     [property: JsonPropertyName("version")] int Version,
-    [property: JsonPropertyName("classTag")] string? ClassTag = null // sınıf kodu etiketi (kod yoksa null)
+    [property: JsonPropertyName("classTag")] string? ClassTag = null, // sınıf kodu etiketi (kod yoksa null)
+    // Öğrencinin giriş ekranında görünen ad (ör. "Ayşe Öğretmen"). Eski konsolda yok (1.4.7+).
+    [property: JsonPropertyName("name")] string? Name = null
+);
+
+// Öğretmenden ajana: sınıf ve öğrenci listesi. Giriş ekranında öğrenci sınıfını ve adını
+// listeden seçer; listede yoksa kendisi yazar, öğretmen onaylayınca listeye eklenir (1.4.7+).
+public record Roster(
+    [property: JsonPropertyName("classes")] List<RosterClass> Classes
+);
+
+public record RosterClass(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("students")] List<string> Students
 );
 
 // Ajan bağlandığında kendini tanıtır.
@@ -61,7 +74,8 @@ public record Heartbeat(
 // Öğrencinin öğretmenden izin isteği.
 public record AccessRequest(
     [property: JsonPropertyName("agentId")] string AgentId,
-    [property: JsonPropertyName("studentName")] string StudentName
+    [property: JsonPropertyName("studentName")] string StudentName,
+    [property: JsonPropertyName("className")] string? ClassName = null // öğrencinin sınıfı (1.4.7+)
 );
 
 // Öğretmenden ajana giden komut. "action" ne yapılacağını söyler.
@@ -86,6 +100,7 @@ public record FileChunk(
 public static class FilePurpose
 {
     public const string Update = "update";
+    public const string Activity = "activity"; // öğrenciden: istenen günün etkinlik kaydı (1.4.7+)
 }
 
 // Ajandan sunucuya giden ekran görüntüsü (JPEG, base64).
@@ -147,6 +162,35 @@ public static class MsgType
     public const string Auth = "auth"; // öğretmenin sınıf kodu kanıtı (AuthProof)
     public const string Chat = "chat";
     public const string HelpRequest = "help_request";
+    public const string Roster = "roster"; // eski ajan tanımadığı tipi yok sayar
+}
+
+// Sınıf / öğrenci adı yazımını tek tipe getirir (konsol ve ajan aynı kuralı kullanır).
+public static class RosterText
+{
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    private static string Collapse(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    // "9 a", "9a", "9-a" -> "9-A"; "9/a" -> "9/A"; diğerleri büyük harf.
+    public static string Class(string? s)
+    {
+        var t = Collapse(s).ToUpper(Tr);
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,2})\s*[-./]?\s*(\p{L})$");
+        if (m.Success) return $"{m.Groups[1].Value}-{m.Groups[2].Value}";
+        return t;
+    }
+
+    // "ali YILMAZ" -> "Ali Yılmaz" (yalnız hepsi küçük ya da hepsi büyük yazıldıysa; "McDonald" gibi bilerek
+    // yazılmış karışık harfler korunur).
+    public static string Student(string? s)
+    {
+        var t = Collapse(s);
+        if (t == t.ToLower(Tr) || t == t.ToUpper(Tr)) t = Tr.TextInfo.ToTitleCase(t.ToLower(Tr));
+        return t;
+    }
+
+    public static bool Same(string? a, string? b) => string.Compare(a, b, Tr, System.Globalization.CompareOptions.IgnoreCase) == 0;
 }
 
 // Komut adları (öğretmenden ajana).
@@ -180,6 +224,8 @@ public static class CmdAction
     public const string HelpDone = "help_done"; // öğretmen yardım isteğini kapattı
     // Az önce (FilePurpose.Update ile) gönderilen KursuKurulum.exe'yi kur. text: imza (base64).
     public const string ApplyUpdate = "apply_update";
+    // Etkinlik kaydını gönder (text: gün "yyyy-MM-dd"). Öğrenci dosyayı FilePurpose.Activity ile yollar (1.4.7+).
+    public const string GetActivity = "get_activity";
 
     // Ekranımı yansıt: ajan tam ekran yansıtma penceresini açar, gelen Frame'leri gösterir.
     public const string ProjectStart = "project_start";

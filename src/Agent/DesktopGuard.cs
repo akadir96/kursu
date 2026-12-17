@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -74,6 +74,68 @@ public static class DesktopGuard
         probe.Show();
         try { return vdm.GetWindowDesktopId(probe.Handle, out var id) == 0 ? id : Guid.Empty; }
         finally { probe.Close(); }
+    }
+
+    // ---- Windows'un "pencereleri tuttur" (yarım ekran) özelliği ----
+    // Kilit / sarı kart / giriş / yansıtma açıkken Windows'un tutturma özelliği tamamen kapatılır:
+    // Görev Görünümü'ndeki "Sola/Sağa tuttur", pencereyi kenara sürükleme ve tutturma düzenleri çalışmaz.
+    // Ekran kapanınca eski haline döner. Ayar KALICI yazılmaz (SPIF_UPDATEINIFILE yok): program çökse bile
+    // oturum kapatılınca/yeniden başlatılınca kendiliğinden geri gelir; ayrıca açılışta işaret dosyasına
+    // bakılıp hemen geri açılır.
+    public static class SnapBlocker
+    {
+        private const uint SPI_GETWINARRANGING = 0x0082, SPI_SETWINARRANGING = 0x0083, SPIF_SENDCHANGE = 0x02;
+        private static bool _disabledByUs;
+
+        private static string FlagFile => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kursu", "tutturma-kapali.flag");
+
+        public static bool IsWindowsSnapOn()
+        {
+            int on = 1;
+            return !SystemParametersInfo(SPI_GETWINARRANGING, 0, ref on, 0) || on != 0;
+        }
+
+        public static void Enable()
+        {
+            if (_disabledByUs) return;
+            try
+            {
+                if (!IsWindowsSnapOn()) return; // zaten kapalı (öğretmen/öğrenci kapatmış): dokunma
+                if (!SystemParametersInfoSet(SPI_SETWINARRANGING, 0, IntPtr.Zero, SPIF_SENDCHANGE)) return; // uiParam = FALSE (kapat)
+                _disabledByUs = true;
+                try { Directory.CreateDirectory(Path.GetDirectoryName(FlagFile)!); File.WriteAllText(FlagFile, DateTime.Now.ToString("O")); } catch { }
+            }
+            catch { }
+        }
+
+        public static void Disable()
+        {
+            if (!_disabledByUs) return;
+            Restore();
+        }
+
+        // Açılışta: önceki çalışma tutturmayı kapatıp geri açamadan bittiyse geri aç.
+        public static void RestoreAfterCrash()
+        {
+            if (File.Exists(FlagFile)) Restore();
+        }
+
+        private static void Restore()
+        {
+            try
+            {
+                SystemParametersInfoSet(SPI_SETWINARRANGING, 1, IntPtr.Zero, SPIF_SENDCHANGE); // uiParam = TRUE (aç); denendi: değer uiParam ile verilir
+            }
+            catch { }
+            _disabledByUs = false;
+            try { File.Delete(FlagFile); } catch { }
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint action, uint uiParam, ref int pvParam, uint winIni);
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+        private static extern bool SystemParametersInfoSet(uint action, uint uiParam, IntPtr pvParam, uint winIni);
     }
 
     // ---- Tam ekran sabitleme ----

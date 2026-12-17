@@ -63,9 +63,23 @@ public sealed partial class MainForm : Form
         ForeColor = Theme.Text;
         Font = Ui.F(14);
         WindowState = FormWindowState.Maximized;
-        MinimumSize = new Size(Ui.Px(1320), Ui.Px(640));
+        // En küçük boyut ekrandan büyük olmasın: %125-150 ölçekli 1366 px dizüstülerde pencere ekrandan
+        // taşıyor, en sağdaki güç / ayarlar düğmeleri görünmez oluyordu.
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 728);
+        MinimumSize = new Size(Math.Min(Ui.Px(1320), wa.Width), Math.Min(Ui.Px(640), wa.Height));
         DoubleBuffered = true;
         Ui.UseDarkTitleBar(this);
+
+        // Takma adlar (yalnız bu bilgisayarda); değişince kaydet ve ekranı yenile.
+        NameAliases.Load(_settings.PcAliases, _settings.StudentAliases);
+        NameAliases.Changed += () =>
+        {
+            _settings.PcAliases = NameAliases.PcSnapshot();
+            _settings.StudentAliases = NameAliases.StudentSnapshot();
+            _settings.Save();
+        };
+
+        ApplyTeacherName(); // öğrencinin giriş ekranında görünen ad
 
         _server = new ControlServer(_registry);
         _server.OnAccessRequest += OnAccessRequest;
@@ -84,6 +98,7 @@ public sealed partial class MainForm : Form
         try { Directory.CreateDirectory(InboxRoot); } catch { } // "Kürsü – Gelenler" masaüstünde baştan görünsün
 
         _ = _server.RunAsync(_cts.Token);
+        StartAutoUpdate(); // eski sürümlü öğrenciler bağlandıkça bu konsolun sürümüne güncellenir
 
         _refresh.Interval = 1000; // sarı kart geri sayımı saniyede bir
         _refresh.Tick += (_, _) => RefreshUi();
@@ -168,6 +183,37 @@ public sealed partial class MainForm : Form
         header.Controls.Add(logo);
         header.Controls.Add(title);
         header.Controls.Add(_subtitle);
+
+        // Dar ekranda (ör. 1366 px, %125 ölçek) düğmeler sığmazsa yazılarını gizle, yalnız simge kalsın
+        // (adı üzerine gelince görünür). Böylece en sağdaki güç / ayarlar düğmeleri hep ekranda kalır.
+        // Yansıtma düğmesi hariç: yazısı duruma göre değişiyor ("Yansıtmayı durdur") ve görünmesi önemli.
+        var texts = bar.Controls.OfType<RoundButton>().Where(b => !string.IsNullOrEmpty(b.Text) && b != _projectBtn).Select(b => (b, text: b.Text)).ToList();
+        var tips = new ToolTip();
+        var compact = false;
+        void Fit()
+        {
+            var avail = header.ClientSize.Width - (Math.Max(title.Right, _subtitle.Right) + Ui.Px(16));
+            bool want;
+            if (!compact)
+                want = bar.PreferredSize.Width > avail;
+            else
+            {
+                // Geri açınca sığar mı? Tam genişliği yazılardan hesapla.
+                var full = bar.PreferredSize.Width + texts.Sum(t => TextRenderer.MeasureText(t.text, t.b.Font).Width + Ui.Px(14));
+                want = full > avail;
+            }
+            if (want == compact) return;
+            compact = want;
+            bar.SuspendLayout();
+            foreach (var (b, text) in texts)
+            {
+                if (compact) { b.Text = ""; b.Width = Ui.Px(44); tips.SetToolTip(b, text); b.AccessibleName = text; }
+                else { b.Text = text; b.FitWidth(); tips.SetToolTip(b, null); }
+            }
+            bar.ResumeLayout();
+        }
+        header.Resize += (_, _) => Fit();
+        header.HandleCreated += (_, _) => BeginInvoke(Fit);
         return header;
     }
 
@@ -383,6 +429,14 @@ public sealed partial class MainForm : Form
             UpdateFooterNote();
         };
         dlg.OnSendUpdate = StartUpdate;
+        dlg.OnEditRoster += () => OpenRosterEditor(dlg);
+        dlg.OnTeacherNameChanged += name =>
+        {
+            _settings.TeacherName = name;
+            _settings.Save();
+            ApplyTeacherName();
+            Log($"Öğrencilerin gördüğü ad: {_settings.AnnouncedName}");
+        };
         dlg.OnUninstallAll += () =>
         {
             // Bağlı olanlara şimdi bir kez gönder; yalnızca ÇEVRİMDIŞI olanları bağlanınca göndermek
@@ -614,7 +668,25 @@ public sealed partial class MainForm : Form
     // 1.3.3'ten itibaren İMZA GEREKMEZ (kullanıcı kararı: risk kabul edildi). Yalnız dosyanın bir Kürsü
     // kurulum dosyası olduğu (ürün adı + sürüm) denetlenir — yanlış dosya kazara gitmesin.
     // Geçiş: 1.3.2 ve öncesi öğrenciler imza ister; exe'nin yanında GEÇERLİ bir .sig varsa o da gönderilir.
-    private string? StartUpdate(string exePath)
+    // Otomatik güncelleme (1.4.7+): öğretmen konsolu (KursuOgretmen.exe) kurulum dosyasının ta kendisidir.
+    // Konsol açılınca kendi sürümünü "dağıtılacak sürüm" yapar: bağlanan her öğrenci bilgisayarı daha eski
+    // sürümdeyse otomatik güncellenir. Öğretmenin yalnız kendi bilgisayarına yeni sürümü kurması yeter.
+    private void StartAutoUpdate()
+    {
+        try
+        {
+            var self = Environment.ProcessPath;
+            if (self is null || _update is not null) return;
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(self);
+            if (info.ProductName != Brand.FullName) return; // geliştirme (Server.exe): kurulum dosyası değil
+            StartUpdate(self, quiet: true);
+        }
+        catch { }
+    }
+
+    private string? StartUpdate(string exePath) => StartUpdate(exePath, quiet: false);
+
+    private string? StartUpdate(string exePath, bool quiet)
     {
         System.Diagnostics.FileVersionInfo info;
         try { info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath); }
@@ -635,10 +707,16 @@ public sealed partial class MainForm : Form
             }
         }
         catch { }
-        if (sigBase64.Length == 0)
+        if (sigBase64.Length == 0 && !quiet)
             Log("Not: imza yok — 1.3.2 ve öncesi öğrenciler bu güncellemeyi alamaz (onlara elle kurun)");
 
         _update = (exePath, sigBase64, version);
+        if (quiet)
+        {
+            // Açılışta: yalnız eski sürümlü bilgisayarlara (bağlandıkça) gönderilir; gereksiz kayıt yazma.
+            foreach (var a in _registry.All.Where(a => a.Online)) MaybeSendUpdate(a.AgentId);
+            return null;
+        }
         Log($"Güncelleme {version} dağıtılıyor");
         var online = _registry.All.Where(a => a.Online).ToList();
         if (online.Count == 0) Log("Bağlı öğrenci yok: güncelleme, bilgisayarlar bağlanınca gönderilecek");
@@ -825,6 +903,7 @@ public sealed partial class MainForm : Form
     // Öğrenciden gelen dosya parçası (ağ iş parçacığında çağrılır).
     private void OnFileChunk(string agentId, FileChunk chunk)
     {
+        if (chunk.Purpose == FilePurpose.Activity) { OnActivityChunk(agentId, chunk); return; }
         var a = _registry.All.FirstOrDefault(x => x.AgentId == agentId);
         var folder = FileTransfer.SafeName(a is null ? agentId
             : string.IsNullOrWhiteSpace(a.StudentName) ? a.PcName : $"{a.PcName} - {a.StudentName}");
@@ -933,18 +1012,29 @@ public sealed partial class MainForm : Form
 
     private void Approve(string agentId)
     {
-        string? name = null;
-        lock (_lock) { if (_pending.Remove(agentId, out var p)) name = p.name; _approvedAt[agentId] = DateTime.UtcNow; }
+        string? name = null, cls = null;
+        lock (_lock)
+        {
+            if (_pending.Remove(agentId, out var p)) name = p.name;
+            _pendingClass.Remove(agentId, out cls);
+            _approvedAt[agentId] = DateTime.UtcNow;
+        }
         Send(agentId, new Command(CmdAction.AccessGranted));
         var info = _registry.All.FirstOrDefault(x => x.AgentId == agentId);
-        if (info is not null && name is not null) info.StudentName = name;
-        Log($"{info?.PcName ?? "PC"} girişi onaylandı{(name is null ? "" : $" ({name})")}");
+        if (info is not null && name is not null) { info.StudentName = name; info.ClassName = cls ?? ""; }
+        Log($"{info?.PcName ?? "PC"} girişi onaylandı{(name is null ? "" : $" ({NameAliases.StudentDisplay(name)}{(cls is null ? "" : $", {cls}")})")}");
+        // Öğrenci listede yoksa ekle: bir sonraki derste listeden seçebilsin.
+        if (name is not null && cls is not null && AddToRoster(cls, name))
+        {
+            RosterChanged();
+            Log($"Sınıf listesine eklendi: {RosterText.Student(name)} ({RosterText.Class(cls)})");
+        }
         RefreshUi();
     }
 
     private void Deny(string agentId)
     {
-        lock (_lock) _pending.Remove(agentId);
+        lock (_lock) { _pending.Remove(agentId); _pendingClass.Remove(agentId); }
         Send(agentId, new Command(CmdAction.AccessDenied));
         RefreshUi();
     }
@@ -971,7 +1061,14 @@ public sealed partial class MainForm : Form
 
     private void OnAccessRequest(AccessRequest req)
     {
-        lock (_lock) _pending[req.AgentId] = (req.StudentName, DateTime.UtcNow);
+        lock (_lock)
+        {
+            // Ad ve sınıf, ağdan gelen metin: yazımı düzelt, boyunu sınırla.
+            var name = RosterText.Student(req.StudentName);
+            _pending[req.AgentId] = (name.Length > 40 ? name[..40] : name, DateTime.UtcNow);
+            var cls = RosterText.Class(req.ClassName);
+            if (cls.Length is > 0 and <= 16) _pendingClass[req.AgentId] = cls; else _pendingClass.Remove(req.AgentId);
+        }
     }
 
     private void OnAgentHello(string agentId) => _ = SyncNewAgentAsync(agentId);
@@ -984,6 +1081,8 @@ public sealed partial class MainForm : Form
             // Güncel kilit açma kodu (çevrimdışıyken değiştirildiyse de böylece eşitlenir).
             await _server.SendAsync(agentId, new Command(CmdAction.SetUnlockCode, Text: _settings.UnlockCode), _cts.Token);
             await _server.SendAsync(agentId, new Command(CmdAction.SetCleanOnStart, Text: _settings.CleanOnStart ? "1" : "0"), _cts.Token);
+            // Giriş ekranı için sınıf listesi (boş olsa da gönder: öğrenci sınıfını yazsın diye).
+            await _server.SendRosterAsync(agentId, BuildRoster(), _cts.Token);
             if (_settings.CaptureMs != ServerSettings.DefaultCaptureMs)
                 await _server.SendAsync(agentId, new Command(CmdAction.SetCaptureMs, Text: _settings.CaptureMs.ToString()), _cts.Token);
 
@@ -1106,11 +1205,13 @@ public sealed partial class MainForm : Form
     private void RefreshRequests()
     {
         List<KeyValuePair<string, (string name, DateTime atUtc)>> pend;
-        lock (_lock) pend = _pending.OrderBy(p => p.Value.atUtc).ToList();
+        Dictionary<string, string> classes;
+        lock (_lock) { pend = _pending.OrderBy(p => p.Value.atUtc).ToList(); classes = new(_pendingClass); }
         var pcNames = _registry.All.ToDictionary(a => a.AgentId, a => a.PcName);
+        string who(string id, string name) => NameAliases.StudentDisplay(name) + (classes.TryGetValue(id, out var c) ? $" · {c}" : "");
 
         // Yalnızca içerik (veya "x dk önce" metni) değişince yeniden kur.
-        var sig = string.Join("|", pend.Select(p => $"{p.Key}:{p.Value.name}:{Ago(p.Value.atUtc)}:{pcNames.GetValueOrDefault(p.Key)}"));
+        var sig = string.Join("|", pend.Select(p => $"{p.Key}:{who(p.Key, p.Value.name)}:{Ago(p.Value.atUtc)}:{pcNames.GetValueOrDefault(p.Key)}"));
         if (sig == _requestsSig && _requestsCard.Controls.Count > 0) return;
         _requestsSig = sig;
 
@@ -1145,7 +1246,7 @@ public sealed partial class MainForm : Form
         {
             var item = new RoundPanel { FillColor = Theme.Bg, Radius = 10, Location = new Point(pad, y), Size = new Size(w, Ui.Px(118)) };
             var ip = Ui.Px(12);
-            item.Controls.Add(new Label { Text = name, Font = Ui.FSemi(14), ForeColor = Theme.Text, BackColor = Theme.Bg, AutoSize = false, AutoEllipsis = true, Location = new Point(ip, ip), Size = new Size(w - ip * 2, Ui.Px(22)) });
+            item.Controls.Add(new Label { Text = who(agentId, name), Font = Ui.FSemi(14), ForeColor = Theme.Text, BackColor = Theme.Bg, AutoSize = false, AutoEllipsis = true, Location = new Point(ip, ip), Size = new Size(w - ip * 2, Ui.Px(22)) });
             item.Controls.Add(new Label { Text = $"{pcNames.GetValueOrDefault(agentId, "PC")} · {Ago(atUtc)}", Font = Ui.F(12), ForeColor = Theme.Muted, BackColor = Theme.Bg, AutoSize = false, Location = new Point(ip, ip + Ui.Px(22)), Size = new Size(w - ip * 2, Ui.Px(18)) });
 
             var bw = (w - ip * 2 - Ui.Px(8)) / 2;
@@ -1254,7 +1355,17 @@ public sealed partial class MainForm : Form
             var t = DarkDialog.Prompt(this, "Mesaj", $"{a.PcName} için mesaj:");
             if (t is not null) Send(agentId, new Command(CmdAction.Message, Text: t));
         }));
+        m.Items.Add(Item("Site aç…", () =>
+        {
+            var a = A(); if (a is null) return;
+            var url = DarkDialog.Prompt(this, "Site aç", $"{a.PcName} bilgisayarında açılacak site adresi:", "Aç", "ör. eba.gov.tr");
+            if (url is null) return;
+            Send(agentId, new Command(CmdAction.OpenSite, Text: url));
+            Log($"{a.PcName}: site açıldı ({url})");
+        }));
 
+        m.Items.Add(Item("Etkinlik kaydı…", () => OpenActivity(agentId)));
+        m.Items.Add(Item("Adını değiştir…", () => RenameAgent(agentId)));
         m.Items.Add(Item("Dosya gönder…", () => SendFiles(agentId)));
         m.Items.Add(Item("Dosyalarını topla", () => CollectFiles(agentId)));
 
@@ -1282,6 +1393,22 @@ public sealed partial class MainForm : Form
                 Send(agentId, new Command(CmdAction.Shutdown));
         }, Theme.DangerText));
         return m;
+    }
+
+    // Bilgisayara ve (giriş yaptıysa) öğrenciye takma ad ver. Yalnız bu konsolda görünür.
+    private void RenameAgent(string agentId)
+    {
+        var a = _registry.All.FirstOrDefault(x => x.AgentId == agentId);
+        if (a is null) return;
+        var typed = a.RealStudentName;
+        var r = DarkDialog.Rename(this, a.RealPcName, a.PcName,
+            string.IsNullOrWhiteSpace(typed) ? null : typed,
+            string.IsNullOrWhiteSpace(typed) ? null : a.StudentName);
+        if (r is null) return;
+        NameAliases.SetPc(agentId, r.Value.pc, a.RealPcName);
+        if (!string.IsNullOrWhiteSpace(typed)) NameAliases.SetStudent(typed, r.Value.student);
+        Log($"{a.RealPcName}: görünen ad \"{a.PcName}\"" + (string.IsNullOrWhiteSpace(typed) ? "" : $", öğrenci \"{a.StudentName}\""));
+        RefreshUi();
     }
 
     // Büyük görüntü: anlık görüntü ister, geldikçe yeniler.

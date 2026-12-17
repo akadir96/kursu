@@ -18,6 +18,17 @@ public sealed class ServerSettings
     public int ProjectQuality { get; set; } = 1; // ekran yansıtma: 0 standart, 1 yüksek, 2 çok yüksek
     // Görülen bilgisayarların ağ kartı adresleri (toplu açma için; konsol kapalıyken de hatırlanır).
     public Dictionary<string, KnownPc> KnownPcs { get; set; } = new();
+    // Öğretmenin verdiği takma adlar (yalnız bu bilgisayarda): ajan kimliği → bilgisayar adı,
+    // öğrencinin yazdığı ad → görünen ad.
+    public Dictionary<string, string> PcAliases { get; set; } = new();
+    public Dictionary<string, string> StudentAliases { get; set; } = new();
+    // Öğrencilerin giriş ekranında gördüğü öğretmen adı ("" = bilgisayarın adı).
+    public string TeacherName { get; set; } = "";
+    // Sınıf listesi: sınıf adı → öğrenciler. Öğrenci giriş ekranında yazınca, öğretmen onaylayınca eklenir;
+    // öğretmen "Sınıf listesi" ekranından düzeltir / siler (1.4.7+).
+    public Dictionary<string, List<string>> Roster { get; set; } = new();
+
+    public string AnnouncedName => string.IsNullOrWhiteSpace(TeacherName) ? Environment.MachineName : TeacherName.Trim();
 
     public sealed class KnownPc
     {

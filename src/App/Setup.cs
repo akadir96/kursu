@@ -30,7 +30,7 @@ public static class Setup
     // ------------------------------------------------------------------
     // update=true: uzaktan güncellemenin son adımı (yeni exe zaten yerinde). Çalışan uygulamalar
     // kapatılmaz; dosyanın değiştiğini görüp kendileri yeni sürümle yeniden başlarlar.
-    public static int Install(Role role, bool update = false, string? codeFile = null)
+    public static int Install(Role role, bool update = false, string? codeFile = null, string? passwordFile = null)
     {
         try
         {
@@ -42,6 +42,15 @@ public static class Setup
             {
                 Log("Kurulum engellendi: " + why);
                 return 3;
+            }
+
+            // Öğretmen uygulaması şifreyle kurulur (komut satırından doğrudan kurulumda da).
+            // Uzaktan güncelleme (--update) zaten kurulu olanı yeniler, şifre istemez.
+            var password = TeacherPassword.ReadAndDelete(passwordFile);
+            if (!update && role == Role.Teacher && !TeacherPassword.Check(password))
+            {
+                Log("Kurulum engellendi: öğretmen şifresi yanlış ya da verilmedi");
+                return 4;
             }
 
             Directory.CreateDirectory(role.InstallDir);
@@ -108,9 +117,15 @@ public static class Setup
         try
         {
             Log($"=== Uzaktan güncelleme başladı: {role.DisplayName} ({DateTime.Now})");
-            UpdateStatus.Write("Yönetici görevi güncellemeyi aldı, denetleniyor…");
             if (!File.Exists(MachinePaths.UpdateExe))
-            { Fail("güncelleme dosyası yok"); return 1; }
+            {
+                // Eski (1.4.6 ve önceki) bakım betiği güncellemeden hemen sonra bu adımı bir kez daha
+                // çalıştırabiliyor (bkz. InstallRemovalTask). Az önce kurulduysa "HATA" yazma.
+                var last = UpdateStatus.Current();
+                if (last is not null && last.StartsWith("Kuruldu")) { Log("Güncelleme zaten kuruldu; tekrar çağrı yok sayıldı"); return 0; }
+                Fail("güncelleme dosyası yok"); return 1;
+            }
+            UpdateStatus.Write("Yönetici görevi güncellemeyi aldı, denetleniyor…");
 
             // 1) Öğrencilerin yazabildiği klasörden güvenli yere kopyala, denetimi KOPYADA yap
             //    (denetimden sonra dosya değiştirilemesin).
@@ -286,26 +301,55 @@ public static class Setup
     //  - Denetim betiği program klasöründedir (salt okunur), öğrenciler değiştiremez.
     // update=true: bu kod zaten o görevin içinden çalışıyor; görevi yeniden kaydetme (çalışan örneği
     // kesebilir), betiği de yalnızca içeriği değiştiyse yaz.
+    // Kapatma isteği: dosyayı sil; yalnız son 3 dakikada bırakıldıysa uygula. Böylece istek bırakılıp
+    // bilgisayar başka yoldan kapandıysa, açılışta (görevin açılış tetikleyicisi) yeniden kapatmaz.
+    private static string PowerScript(string requestFile, string mode) =>
+        "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" +
+        $"$f='{requestFile}'; $t=(Get-Item -LiteralPath $f).LastWriteTime; " +
+        "Remove-Item -LiteralPath $f -Force; " +
+        $"if ($t -gt (Get-Date).AddMinutes(-3)) {{ shutdown.exe {mode} /f /t 0 }}\"";
+
     private static void InstallRemovalTask(Role role, bool update = false)
     {
         Directory.CreateDirectory(MachinePaths.DataDir);
         TryDelete(MachinePaths.RemovalRequest); // yeniden kurulumda eski istek kalmasın
         TryDelete(MachinePaths.UpdateRequest);
+        TryDelete(MachinePaths.PowerOffRequest); // eski kapatma isteği kurulumdan sonra bilgisayarı kapatmasın
+        TryDelete(MachinePaths.RestartRequest);
         // Users (S-1-5-32-545): bu klasörde dosya oluşturabilsin (yalnız veri klasörü; exe yok).
         RunTool("icacls.exe", $"\"{MachinePaths.DataDir}\" /grant *S-1-5-32-545:(OI)(CI)M");
 
         var script = Path.Combine(role.InstallDir, "kaldirma-denetimi.cmd");
+        // DİKKAT: Uzaktan güncellemede bu betik, ÇALIŞIRKEN (--do-update içinden) yeni sürümle yeniden
+        // yazılır. cmd.exe betiği satır satır okur ve kaldığı BAYT KONUMUNDAN devam eder; yeni dosyada o
+        // konum başka bir satırın ortasına düşüyordu: güncelleme bölümü ikinci kez çalışıyor, "HATA:
+        // güncelleme dosyası yok" yazıp başarılı güncellemeyi başarısız gösteriyordu. Bu yüzden:
+        //  - ikinci satır 4 KB boşluk: eski betiğin kaldığı konum (eski betikler 4 KB'tan kısa) bu boşluğa
+        //    düşer, cmd yalnız boşluk okur ve yeni betiği baştan sona güvenle sürdürür (blokların hepsi
+        //    "if exist" ile korunur, istek dosyası zaten silinmiştir);
+        //  - her blok "exit /b 0" ile biter: güncellemeden sonra betiğin devamı hiç okunmaz.
+        var pad = new string(' ', 4096);
         var scriptText = $"""
             @echo off
+            {pad}
             rem Kursu bakim gorevi: ogretmen konsolundan gelen kaldirma / guncelleme istegini uygular.
             if exist "{MachinePaths.RemovalRequest}" (
                 del /f /q "{MachinePaths.RemovalRequest}" >nul 2>&1
                 "{role.InstalledExe}" --do-uninstall {role.Id}
                 exit /b 0
             )
+            if exist "{MachinePaths.PowerOffRequest}" (
+                {PowerScript(MachinePaths.PowerOffRequest, "/s")}
+                exit /b 0
+            )
+            if exist "{MachinePaths.RestartRequest}" (
+                {PowerScript(MachinePaths.RestartRequest, "/r")}
+                exit /b 0
+            )
             if exist "{MachinePaths.UpdateRequest}" (
                 del /f /q "{MachinePaths.UpdateRequest}" >nul 2>&1
                 "{role.InstalledExe}" --do-update {role.Id}
+                exit /b 0
             )
             """;
         if (!File.Exists(script) || File.ReadAllText(script) != scriptText) File.WriteAllText(script, scriptText);

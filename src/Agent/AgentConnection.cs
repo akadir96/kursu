@@ -48,9 +48,28 @@ public sealed class AgentConnection
         _pcName = pcName;
         _classKey = classKey;
         _classTag = classKey is null ? null : ClassPairing.Tag(classKey);
+        Finder = new ServerFinder(_classTag);
     }
 
     public bool HasClassCode => _classKey is not null;
+
+    // Ağdaki öğretmen bilgisayarları (giriş ekranında seçim için).
+    public ServerFinder Finder { get; }
+    // Şu an bağlı olunan öğretmen (bağlı değilken null).
+    public ServerAnnouncement? Current { get; private set; }
+    public event Action<Roster>? OnRoster; // öğretmenden sınıf / öğrenci listesi
+
+    private volatile ServerAnnouncement? _preferred;     // öğrencinin seçtiği öğretmen
+    private CancellationTokenSource? _connCts;           // o anki bağlantı (öğretmen değiştirince kesilir)
+    private readonly SemaphoreSlim _switchNow = new(0, 1);
+    // Başka bir öğretmen bilgisayarına geç. Bağlantı kesilir ve hemen seçilene bağlanılır.
+    public void SwitchTo(ServerAnnouncement server)
+    {
+        _preferred = server;
+        if (Current?.ServerId == server.ServerId) return;
+        try { _connCts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { if (_switchNow.CurrentCount == 0) _switchNow.Release(); } catch (SemaphoreFullException) { }
+    }
 
     private sealed class AuthFailedException : Exception { }
 
@@ -58,28 +77,40 @@ public sealed class AgentConnection
 
     public async Task RunForeverAsync(CancellationToken ct)
     {
+        _ = Finder.RunAsync(ct);
         while (!ct.IsCancellationRequested)
         {
             ServerAnnouncement? server = null;
+            using var conn = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {
-                server = await ServerFinder.WaitForServerAsync(_classTag,
+                server = await Finder.WaitForServerAsync(() => _preferred,
                     s => _blocked.TryGetValue(Endpoint(s), out var until) && until > DateTime.UtcNow, ct);
-                await ConnectAndServeAsync(server, ct);
+                _connCts = conn;
+                await ConnectAndServeAsync(server, conn.Token);
             }
             catch (AuthFailedException)
             {
                 if (server is not null) _blocked[Endpoint(server)] = DateTime.UtcNow.AddMinutes(1);
+                if (_preferred?.ServerId == server?.ServerId) _preferred = null; // başka öğretmene geçebilsin
                 await Task.Delay(2000, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch
             {
-                await Task.Delay(2000, ct); // kısa bekle, yeniden dene
+                // Seçilen öğretmene üst üste bağlanılamıyorsa (kapandı / ağ sorunu) tercihi bırak:
+                // ağdaki başka bir öğretmene bağlanılsın, giriş ekranı açık kalsın.
+                // Bağlanılamayan öğretmen 10 sn atlanır (tek öğretmen varsa 10 sn sonra yeniden denenir).
+                if (server is not null && Current is null && !ct.IsCancellationRequested && !conn.IsCancellationRequested)
+                    _blocked[Endpoint(server)] = DateTime.UtcNow.AddSeconds(10);
+                // Kısa bekle, yeniden dene. Öğrenci başka öğretmen seçtiyse beklemeden geç.
+                try { await _switchNow.WaitAsync(2000, ct); } catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
             finally
             {
+                _connCts = null;
                 _stream = null;
+                Current = null;
             }
         }
     }
@@ -111,6 +142,8 @@ public sealed class AgentConnection
         }
 
         _stream = stream; // yalnız doğrulanmış bağlantı "bağlı" sayılır
+        Current = server;
+        _preferred = server; // yeniden bağlanınca (konsol yeniden açılsa da) aynı öğretmene dönülsün
         OnConnected?.Invoke();
 
         var hbTask = SendHeartbeatsAsync(stream, ct);
@@ -164,6 +197,11 @@ public sealed class AgentConnection
                     var chunk = env.Data.Deserialize<FileChunk>();
                     if (chunk is not null) OnFileChunk?.Invoke(chunk);
                 }
+                else if (env?.Type == MsgType.Roster)
+                {
+                    var roster = env.Data.Deserialize<Roster>();
+                    if (roster is not null) OnRoster?.Invoke(roster);
+                }
             }
         }
         finally
@@ -178,11 +216,11 @@ public sealed class AgentConnection
     }
 
     // Öğrencinin izin isteğini sunucuya gönderir.
-    public async Task SendAccessRequestAsync(string studentName, CancellationToken ct)
+    public async Task SendAccessRequestAsync(string studentName, string? className, CancellationToken ct)
     {
         var stream = _stream;
         if (stream is null) return;
-        var req = new AccessRequest(_agentId, studentName);
+        var req = new AccessRequest(_agentId, studentName, string.IsNullOrWhiteSpace(className) ? null : className);
         await SendEnvelopeAsync(stream, MsgType.AccessRequest, req, ct);
     }
 
@@ -202,11 +240,11 @@ public sealed class AgentConnection
     }
 
     // Dosyayı öğretmene gönder (parça parça; her parça arasında kalp atışı/görüntü araya girebilir).
-    public async Task<bool> SendFileAsync(string path, CancellationToken ct)
+    public async Task<bool> SendFileAsync(string path, CancellationToken ct, string? purpose = null)
     {
         var stream = _stream;
         if (stream is null) return false;
-        foreach (var chunk in FileTransfer.Split(path, _agentId))
+        foreach (var chunk in FileTransfer.Split(path, _agentId, purpose))
         {
             if (!ReferenceEquals(stream, _stream)) return false; // bağlantı değişti
             await SendEnvelopeAsync(stream, MsgType.FileChunk, chunk, ct);

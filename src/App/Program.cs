@@ -21,7 +21,9 @@ internal static class Program
         {
             var ci = Array.IndexOf(args, "--code-file");
             var codeFile = ci >= 0 && ci + 1 < args.Length ? args[ci + 1] : null;
-            return Setup.Install(Role.FromId(args[1]) ?? throw new ArgumentException(args[1]), update: args.Contains("--update"), codeFile: codeFile);
+            var pi = Array.IndexOf(args, "--password-file");
+            var passwordFile = pi >= 0 && pi + 1 < args.Length ? args[pi + 1] : null;
+            return Setup.Install(Role.FromId(args[1]) ?? throw new ArgumentException(args[1]), update: args.Contains("--update"), codeFile: codeFile, passwordFile: passwordFile);
         }
         if (args.Length >= 2 && args[0] == "--do-update")
             return Setup.ApplyUpdate(Role.FromId(args[1]) ?? throw new ArgumentException(args[1]));

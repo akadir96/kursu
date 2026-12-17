@@ -41,6 +41,13 @@ public static class MachinePaths
     public static string UpdateSig => UpdateExe + ".sig";
     public static string UpdateRequest => Path.Combine(DataDir, "guncelle.istek");
 
+    // Kapat / yeniden başlat yedeği: okul imajlarında öğrenci hesabının kapatma yetkisi kaldırılmış
+    // olabilir (shutdown.exe "erişim engellendi" verir). O zaman öğrenci uygulaması bu dosyalardan
+    // birini bırakır; aynı yönetici görevi (en geç 1 dk içinde) zorla kapatır / yeniden başlatır.
+    // Dosyanın İÇERİĞİ okunmaz (komut enjeksiyonu yok); yalnız var olup olmadığına bakılır.
+    public static string PowerOffRequest => Path.Combine(DataDir, "kapat.istek");
+    public static string RestartRequest => Path.Combine(DataDir, "yeniden-baslat.istek");
+
     // Güncellemenin hangi adımda olduğu (öğrenci uygulaması ve yönetici görevi yazar; öğretmene
     // bildirilir) ve adım adım kaydı. Öğrenci bilgisayarında kolay bulunsun diye burada.
     public static string UpdateStatusFile => Path.Combine(DataDir, "guncelleme-durum.txt");

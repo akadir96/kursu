@@ -63,6 +63,7 @@ public sealed class SettingsForm : Form
         _col = ClientSize.Width - Ui.Px(48) - SystemInformation.VerticalScrollBarWidth;
         var y = Ui.Px(24);
         y = ClassSection(y);
+        y = LoginSection(y);
         y = UnlockCodeSection(y);
         y = CaptureSection(y);
         y = ProjectQualitySection(y);
@@ -186,6 +187,37 @@ public sealed class SettingsForm : Form
         updateStats();
         card.Controls.Add(stats);
         return Finish(card, y + Ui.Px(20));
+    }
+
+    // ---- Öğrenci giriş ekranı: öğretmen adı + sınıf listesi ----
+
+    public event Action? OnEditRoster;
+    public event Action<string>? OnTeacherNameChanged;
+    private RoundTextBox _teacherName = null!;
+
+    private int LoginSection(int top)
+    {
+        var (card, y) = Section(top, "Öğrenci giriş ekranı",
+            "Öğrenciler giriş ekranında önce öğretmen bilgisayarını, sonra sınıflarını ve adlarını seçer. " +
+            "Listede olmayan öğrenci adını yazar; girişini onaylayınca listeye eklenir.");
+        var x = Ui.Px(20);
+        card.Controls.Add(FieldLabel("Öğrencilerin gördüğü adınız", new Point(x, y)));
+        _teacherName = Field(new Point(x, y + Ui.Px(24)), 280, _settings.TeacherName);
+        _teacherName.Box.MaxLength = 30;
+        _teacherName.Box.PlaceholderText = Environment.MachineName;
+        _teacherName.Box.AccessibleName = "Öğrencilerin gördüğü adınız";
+        card.Controls.Add(_teacherName);
+
+        var classes = _settings.Roster.Count;
+        var students = _settings.Roster.Values.Sum(l => l.Count);
+        var edit = new RoundButton { Text = "Sınıf listesini düzenle…", Fill = Color.Transparent, Border = Theme.BorderStrong, TextColor = Theme.Text, Height = Ui.Px(40), Radius = 8, Font = Ui.FSemi(13) }.FitWidth(16);
+        edit.Location = new Point(_teacherName.Right + Ui.Px(16), _teacherName.Top + (_teacherName.Height - edit.Height) / 2);
+        edit.Click += (_, _) => OnEditRoster?.Invoke();
+        card.Controls.Add(edit);
+        var count = new Label { Text = classes == 0 ? "Liste boş" : $"{classes} sınıf, {students} öğrenci", Font = Ui.F(13), ForeColor = Theme.Muted, BackColor = Theme.Panel, AutoSize = true };
+        count.Location = new Point(edit.Right + Ui.Px(12), edit.Top + (edit.Height - count.PreferredHeight) / 2);
+        card.Controls.Add(count);
+        return Finish(card, _teacherName.Bottom);
     }
 
     // ---- Kilit açma kodu ----
@@ -375,9 +407,9 @@ public sealed class SettingsForm : Form
     private int UpdateSection(int top)
     {
         var (card, y) = Section(top, "Güncelleme",
-            "Yeni sürümü tüm öğrenci bilgisayarlarına buradan gönderin: yeni KursuKurulum.exe dosyasını seçin. " +
-            "Bilgisayarlar kendiliğinden kurar; çevrimdışı olanlar bağlandığında alır. " +
-            "Bu öğretmen bilgisayarını güncellemek için dosyayı burada çalıştırın.");
+            "Bu öğretmen bilgisayarına yeni sürümü kurmanız yeter: konsol açıkken bağlanan, daha eski sürümdeki öğrenci " +
+            "bilgisayarları kendiliğinden bu sürüme güncellenir (çevrimdışı olanlar bağlandığında). " +
+            "Konsolu güncellemeden başka bir kurulum dosyası göndermek isterseniz buradan seçin.");
         var x = Ui.Px(20);
 
         var status = new Label { AutoSize = true, Font = Ui.F(13), ForeColor = Theme.Muted, BackColor = Theme.Panel, Location = new Point(x, y) };
@@ -446,6 +478,8 @@ public sealed class SettingsForm : Form
             OnClassInfoChanged?.Invoke(total, name);
         var code = ClassPairing.Normalize(_code.Text);
         if (code != _classCode) OnClassCodeChanged?.Invoke(code);
+        var teacher = _teacherName.Text.Trim();
+        if (teacher != _settings.TeacherName) OnTeacherNameChanged?.Invoke(teacher);
         base.OnFormClosing(e);
     }
 }

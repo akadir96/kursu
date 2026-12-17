@@ -15,6 +15,8 @@ public sealed class ServerAnnouncer : IDisposable
 
     // Sınıf kodu etiketi; null = kod yok (her öğrenci bağlanabilir).
     public string? ClassTag { get; set; }
+    // Öğrencinin giriş ekranında bu bilgisayarı tanıdığı ad (ör. "Ayşe Öğretmen").
+    public string? Name { get; set; }
 
     public ServerAnnouncer()
     {
@@ -25,7 +27,7 @@ public sealed class ServerAnnouncer : IDisposable
     {
         try
         {
-            var msg = new ServerAnnouncement("server", _serverId, LocalIp(), Net.ControlPort, Net.ProtocolVersion, ClassTag);
+            var msg = new ServerAnnouncement("server", _serverId, LocalIp(), Net.ControlPort, Net.ProtocolVersion, ClassTag, Name);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(msg);
             _udp.Send(bytes, bytes.Length, new IPEndPoint(IPAddress.Broadcast, Net.DiscoveryPort));
         }
