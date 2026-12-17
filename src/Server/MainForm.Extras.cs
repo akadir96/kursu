@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
 using ClassroomControl.Shared;
@@ -39,7 +39,7 @@ public sealed partial class MainForm
         _soundMenu.Renderer = Theme.MenuRenderer();
         _soundMenu.BackColor = Theme.Menu; _soundMenu.Font = Ui.F(13); _soundMenu.ShowImageMargin = false;
         _soundMenu.Items.Add(MenuItem("Tüm sesleri kapat", () => SetMuteAll(true)));
-        _soundMenu.Items.Add(MenuItem("Tüm sesleri aç", () => SetMuteAll(false)));
+        _soundMenu.Items.Add(MenuItem("Tüm sesleri aç (%50 seviyede)", () => SetMuteAll(false)));
     }
 
     private string PcName(string id) => _registry.All.FirstOrDefault(a => a.AgentId == id)?.PcName ?? "PC";
@@ -68,7 +68,7 @@ public sealed partial class MainForm
         m.Items.Add(MenuItem("Sohbet", () => OpenChat(agentId)));
         m.Items.Add(MenuItem("Uzaktan kontrol", () => OpenRemote(agentId)));
         m.Items.Add(MenuItem("Sesi kapat", () => SetMute(agentId, true)));
-        m.Items.Add(MenuItem("Sesi aç", () => SetMute(agentId, false)));
+        m.Items.Add(MenuItem("Sesi aç (%50 seviyede)", () => SetMute(agentId, false)));
     }
 
     // ---- Ses ----
@@ -77,7 +77,7 @@ public sealed partial class MainForm
         _allMuted = mute;
         foreach (var a in _registry.All) { lock (_lock) _wantMuted[a.AgentId] = mute; MarkStateCmd(a.AgentId); }
         Broadcast(new Command(mute ? CmdAction.MuteOn : CmdAction.MuteOff));
-        Log(mute ? "Tüm öğrenci sesleri kapatıldı" : "Öğrenci sesleri açıldı");
+        Log(mute ? "Tüm öğrenci sesleri kapatıldı" : "Öğrenci sesleri açıldı (%50)");
     }
 
     private void SetMute(string agentId, bool mute)

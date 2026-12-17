@@ -23,7 +23,6 @@ public sealed class ControlServer
     public event Action<string>? OnAgentHello; // agentId: ajan bağlandı/tanıttı
     public event Action<string, FileChunk>? OnFileChunk; // agentId, öğrenciden gelen dosya parçası
     public event Action<string, string>? OnUpdateStatus;  // PC adı, güncelleme durumu (değişince)
-    public event Action<string>? OnRejected;             // sınıf kodu olmadığı için geri çevrilen PC adı
     public event Action<string, ChatMessage>? OnChat;     // agentId, öğrenciden sohbet
     public event Action<string, bool>? OnHelp;            // agentId, vazgeçti mi
     public event Action<string, string, string[]>? OnMacs; // agentId, PC adı, MAC'ler (toplu açma için)
@@ -73,14 +72,8 @@ public sealed class ControlServer
                         me = new Peer(stream, new SemaphoreSlim(1, 1));
                         // Sınıf kodu kanıtı İLK mesaj olarak gitsin (ajan ondan önce komut kabul etmez).
                         var key = ClassKey;
-                        // Bu konsolun sınıf kodu var ama bilgisayarın yok: başka (kodsuz) bir sınıftan
-                        // gelmiştir; kabul etme. (Eski sürüm öğrenciler kodlu konsollara da bağlanabiliyordu.)
-                        if (key is not null && string.IsNullOrEmpty(hello.Nonce))
-                        {
-                            Console.WriteLine($"Sınıf kodu olmayan bilgisayar geri çevrildi: {hello.PcName}");
-                            OnRejected?.Invoke(hello.PcName);
-                            return; // bağlantıyı kapat (finally: kayıt yok, çevrimdışı işareti de yok)
-                        }
+                        // Kodsuz bilgisayar da kabul edilir (1.4.7+): kodsuz öğrenci ağdaki öğretmenleri giriş
+                        // ekranında görüp kendisi seçer (kullanıcı kararı). Kodlu öğrenciye imzalı kanıt gider.
                         if (key is not null && !string.IsNullOrEmpty(hello.Nonce))
                         {
                             var proof = new AuthProof(Convert.ToBase64String(ClassPairing.Sign(key, Convert.FromBase64String(hello.Nonce))));

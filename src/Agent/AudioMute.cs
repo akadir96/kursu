@@ -26,8 +26,10 @@ public static class AudioMute
     {
         int RegisterControlChangeNotify(IntPtr p); int UnregisterControlChangeNotify(IntPtr p);
         int GetChannelCount(out uint c);
-        int SetMasterVolumeLevel(float l, ref Guid ctx); int SetMasterVolumeLevelScalar(float l, ref Guid ctx);
-        int GetMasterVolumeLevel(out float l); int GetMasterVolumeLevelScalar(out float l);
+        int SetMasterVolumeLevel(float l, ref Guid ctx);
+        [PreserveSig] int SetMasterVolumeLevelScalar(float l, ref Guid ctx);
+        int GetMasterVolumeLevel(out float l);
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float l);
         int SetChannelVolumeLevel(uint ch, float l, ref Guid ctx); int SetChannelVolumeLevelScalar(uint ch, float l, ref Guid ctx);
         int GetChannelVolumeLevel(uint ch, out float l); int GetChannelVolumeLevelScalar(uint ch, out float l);
         [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
@@ -44,6 +46,32 @@ public static class AudioMute
             return dev.Activate(ref iid, 23 /* CLSCTX_ALL */, IntPtr.Zero, out var o) == 0 ? (IAudioEndpointVolume)o : null;
         }
         catch { return null; } // ses kartı yok vb.
+    }
+
+    // Öğretmen "sesi aç" dedi: sessizi kaldır ve sesi orta seviyeye getir (öğrenci sesi sıfıra çekmiş ya da
+    // sonuna kadar açmış olabilir; sınıfta herkes aynı, duyulur ama rahatsız etmeyen seviyede başlasın).
+    public const float OpenLevel = 0.5f;
+
+    public static void Open()
+    {
+        var ep = Endpoint();
+        if (ep is null) return;
+        try
+        {
+            var ctx = Guid.Empty;
+            ep.SetMute(false, ref ctx);
+            ep.SetMasterVolumeLevelScalar(OpenLevel, ref ctx);
+        }
+        catch { }
+    }
+
+    // Şu anki ses seviyesi (0-1) ve sessiz mi; okunamazsa null (test / tanılama için).
+    public static (float level, bool muted)? Read()
+    {
+        var ep = Endpoint();
+        if (ep is null) return null;
+        try { return ep.GetMasterVolumeLevelScalar(out var l) == 0 && ep.GetMute(out var m) == 0 ? (l, m) : null; }
+        catch { return null; }
     }
 
     // Gerekirse uygula; zaten istenen durumdaysa dokunma.

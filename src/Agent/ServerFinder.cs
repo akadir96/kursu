@@ -17,9 +17,23 @@ public sealed class ServerFinder
     private readonly object _lock = new();
     private readonly Dictionary<string, (ServerAnnouncement ann, DateTime seenUtc)> _servers = new();
     private readonly SemaphoreSlim _arrived = new(0, int.MaxValue);
+    private readonly Dictionary<string, DateTime> _otherCode = new();
     private string _sig = "";
 
     public ServerFinder(string? classTag) => _classTag = classTag;
+
+    // Ağda duyulan ama sınıf kodu bu bilgisayarınkiyle tutmayan öğretmen bilgisayarı sayısı.
+    // Öğrenci "bağlantı yok" yerine sebebi görsün (ör. kurulumda kod girilmemiş).
+    public int OtherCodeCount
+    {
+        get
+        {
+            var now = DateTime.UtcNow;
+            lock (_lock) return _otherCode.Values.Count(t => now - t < Stale);
+        }
+    }
+
+    public bool HasClassCode => _classTag is not null;
 
     // Liste değişti (öğretmen geldi / gitti / adı değişti). Ağ iş parçacığından çağrılır.
     public event Action? Changed;
@@ -48,7 +62,15 @@ public sealed class ServerFinder
                     if (msg is not { Role: "server" } || msg.Version != Net.ProtocolVersion) continue;
                     // Kodlu öğrenci yalnız aynı koddaki öğretmene, KODSUZ öğrenci yalnız kodsuz öğretmene bağlanır
                     // (kodlu bir sınıfın konsoluna yandaki kodsuz sınıfın bilgisayarları karışmasın).
-                    if (msg.ClassTag != _classTag) continue;
+                    // Kodlu öğrenci yalnız aynı koddaki öğretmeni görür. KODSUZ öğrenci (1.4.7+) ağdaki tüm
+                    // öğretmenleri görür; giriş ekranında öğrenci seçer (kullanıcı kararı: her bilgisayara tek
+                    // tek kod yazılmasın).
+                    if (_classTag is not null && msg.ClassTag != _classTag)
+                    {
+                        // Bağlanılmaz ama "öğretmen var, kodu farklı" uyarısı için hatırlanır.
+                        lock (_lock) _otherCode[msg.ServerId] = DateTime.UtcNow;
+                        continue;
+                    }
                     lock (_lock) _servers[msg.ServerId] = (msg, DateTime.UtcNow);
                     _arrived.Release();
                     CheckChanged();
@@ -78,9 +100,10 @@ public sealed class ServerFinder
             var list = Current().Where(s => !isBlocked(s)).ToList();
             var want = preferred();
             var pick = want is null ? null
-                : list.FirstOrDefault(s => s.ServerId == want.ServerId) ?? list.FirstOrDefault(s => s.Ip == want.Ip);
+                : list.FirstOrDefault(s => s.ServerId == want.ServerId) ?? list.FirstOrDefault(s => s.Ip == want.Ip)
+                  ?? (string.IsNullOrEmpty(want.Name) ? null : list.FirstOrDefault(s => s.Name == want.Name)); // IP değiştiyse adından
             // Tercih edilen henüz duyulmadıysa birkaç saniye onu bekle (duyuru 3 sn'de bir).
-            if (pick is null && list.Count > 0 && (want is null || DateTime.UtcNow - start > TimeSpan.FromSeconds(4)))
+            if (pick is null && list.Count > 0 && (want is null || DateTime.UtcNow - start > TimeSpan.FromSeconds(8)))
                 pick = list[0];
             if (pick is not null) return pick;
             await _arrived.WaitAsync(TimeSpan.FromSeconds(1), ct);

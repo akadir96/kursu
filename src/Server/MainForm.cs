@@ -89,8 +89,6 @@ public sealed partial class MainForm : Form
         _server.OnFileChunk += OnFileChunk;
         InitExtras();
         // Kodsuz (başka sınıftan) bilgisayar bağlanmaya çalıştı: bir kez bilgi ver.
-        var rejected = new HashSet<string>();
-        _server.OnRejected += pc => { lock (_lock) { if (!rejected.Add(pc)) return; } Log($"{pc}: sınıf kodu yok, bağlantı reddedildi"); };
 
         ApplyClassCode(CurrentClassCode());
         BuildLayout();

@@ -160,8 +160,9 @@ public sealed class SettingsForm : Form
         _code.Box.AccessibleName = "Sınıf kodu";
         card.Controls.Add(_code);
         y = _total.Bottom + Ui.Px(8);
-        var hint = "Aynı ağda birden fazla sınıf varsa her sınıfa ayrı bir kod verin; öğrenci bilgisayarlarına kurulumda " +
-                   "(Gelişmiş ayarlar) aynı kod girilir. Kodu bilmeyen başka bir konsol bu sınıfa bağlanamaz. Boş: kod yok.";
+        var hint = "İsteğe bağlı. Kodsuz kurulan öğrenci bilgisayarları ağdaki tüm öğretmen bilgisayarlarını görür, öğrenci " +
+                   "giriş ekranında seçer. Kurulumda (Gelişmiş ayarlar) bu kod girilen bilgisayarlar yalnız bu kodlu öğretmene " +
+                   "bağlanır; kodu bilmeyen başka bir konsol onlara bağlanamaz. Boş: kod yok.";
         var hintSize = TextRenderer.MeasureText(hint, Ui.F(12), new Size(_col - x * 2, 0), TextFormatFlags.WordBreak);
         card.Controls.Add(new Label { Text = hint, Font = Ui.F(12), ForeColor = Theme.Muted, BackColor = Theme.Panel, AutoSize = false, Size = new Size(_col - x * 2, hintSize.Height + 2), Location = new Point(x, y) });
         y += hintSize.Height + Ui.Px(12);

@@ -49,6 +49,33 @@ public sealed class AgentConnection
         _classKey = classKey;
         _classTag = classKey is null ? null : ClassPairing.Tag(classKey);
         Finder = new ServerFinder(_classTag);
+        _preferred = LoadPreferred();
+    }
+
+    // En son bağlanılan öğretmen (bilgisayar yeniden açılınca yine ona bağlanılsın). Birden çok öğretmen
+    // bilgisayarı olan okullarda öğrenci giriş ekranında seçer; seçim burada saklanır.
+    private static string PreferredFile => Path.Combine(MachinePaths.DataDir, "ogretmen.txt");
+
+    private static ServerAnnouncement? LoadPreferred()
+    {
+        try
+        {
+            var p = File.ReadAllText(PreferredFile).Split('\t');
+            if (p.Length < 2 || p[0].Length == 0) return null;
+            return new ServerAnnouncement("server", "", p[0], Net.ControlPort, Net.ProtocolVersion, null, p[1].Length == 0 ? null : p[1]);
+        }
+        catch { return null; }
+    }
+
+    private static void SavePreferred(ServerAnnouncement s)
+    {
+        try
+        {
+            Directory.CreateDirectory(MachinePaths.DataDir);
+            var text = $"{s.Ip}\t{s.Name}";
+            if (!File.Exists(PreferredFile) || File.ReadAllText(PreferredFile) != text) File.WriteAllText(PreferredFile, text);
+        }
+        catch { }
     }
 
     public bool HasClassCode => _classKey is not null;
@@ -144,6 +171,7 @@ public sealed class AgentConnection
         _stream = stream; // yalnız doğrulanmış bağlantı "bağlı" sayılır
         Current = server;
         _preferred = server; // yeniden bağlanınca (konsol yeniden açılsa da) aynı öğretmene dönülsün
+        SavePreferred(server);
         OnConnected?.Invoke();
 
         var hbTask = SendHeartbeatsAsync(stream, ct);

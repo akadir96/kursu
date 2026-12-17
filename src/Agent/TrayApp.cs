@@ -167,7 +167,7 @@ public sealed class TrayApp : ApplicationContext
     {
         while (!_cts.IsCancellationRequested)
         {
-            _tray.Text = _conn.IsConnected ? $"{Brand.Name} - bağlı" : $"{Brand.Name} - bağlantı yok";
+            try { ShowConnectionState(); } catch { }
             // Watchdog öldürülmüşse yeniden ayağa kaldır (karşılıklı izleme).
             Watchdog.EnsureWatchdogRunning();
 
@@ -277,7 +277,7 @@ public sealed class TrayApp : ApplicationContext
 
                 case CmdAction.MuteOff:
                     LockState.Muted = false;
-                    AudioMute.Enforce(false);
+                    AudioMute.Open(); // sessizi kaldır, sesi orta seviyeye (%50) getir
                     break;
 
                 case CmdAction.HelpDone:
@@ -419,6 +419,42 @@ public sealed class TrayApp : ApplicationContext
             return p.WaitForExit(15_000) ? p.ExitCode : -1;
         }
         catch { return -1; }
+    }
+
+    private bool _codeWarned;
+
+    // Tepsi ipucu ve menüdeki "Durum" satırı: bağlı olunan öğretmen ya da neden bağlanılamadığı.
+    private void ShowConnectionState()
+    {
+        string tip, status;
+        if (_conn.IsConnected)
+        {
+            var who = TeacherName(_conn.Current);
+            tip = $"{Brand.Name} - bağlı: {who}";
+            status = $"Durum: bağlı ({who})";
+        }
+        else if (_conn.Finder.OtherCodeCount > 0)
+        {
+            tip = $"{Brand.Name} - sınıf kodu farklı";
+            status = "Durum: öğretmen bilgisayarı bulundu ama sınıf kodu farklı";
+            if (!_codeWarned)
+            {
+                _codeWarned = true;
+                Notify($"{Brand.Name}: sınıf kodu farklı",
+                    "Ağda öğretmen bilgisayarı var ama sınıf kodu bu bilgisayarınkiyle aynı değil. " +
+                    (_conn.Finder.HasClassCode
+                        ? "Kürsü'yü öğretmenin sınıf koduyla yeniden kurun (Gelişmiş ayarlar)."
+                        : "Bu bilgisayar kodsuz kurulmuş: Kürsü'yü öğretmenin sınıf koduyla yeniden kurun (Gelişmiş ayarlar)."));
+            }
+        }
+        else
+        {
+            tip = $"{Brand.Name} - öğretmen bilgisayarı bulunamadı";
+            status = "Durum: öğretmen bilgisayarı bulunamadı";
+        }
+        if (tip.Length > 120) tip = tip[..120];
+        _tray.Text = tip;
+        if (_tray.ContextMenuStrip?.Items.Count > 0) _tray.ContextMenuStrip.Items[0].Text = status;
     }
 
     private static string TeacherName(ServerAnnouncement? s) => s is null ? "?" : string.IsNullOrWhiteSpace(s.Name) ? s.Ip : s.Name!;

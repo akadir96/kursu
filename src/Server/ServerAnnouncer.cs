@@ -20,7 +20,9 @@ public sealed class ServerAnnouncer : IDisposable
 
     public ServerAnnouncer()
     {
-        _timer = new System.Threading.Timer(_ => TrySend(), null, 0, Net.AnnounceIntervalSeconds * 1000);
+        // İlk duyuru 1 sn sonra: konsol önce sınıf kodunu ve adı ayarlasın (yoksa ilk duyuru kodsuz gidip
+        // kodlu öğrencilere bir an "kodu farklı öğretmen" gibi görünürdü).
+        _timer = new System.Threading.Timer(_ => TrySend(), null, 1000, Net.AnnounceIntervalSeconds * 1000);
     }
 
     private void TrySend()
