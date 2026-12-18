@@ -55,6 +55,28 @@ public sealed class LoginForm : Form
 
     // Öğrenci izin istediğinde tetiklenir (ad, sınıf).
     public event Action<string, string?>? OnRequestAccess;
+    // Öğretmen bilgisayarına bağlanılamıyor: öğrenci adını yazıp "Giriş yap" dedi (bilgisayar açılır).
+    public event Action<string, string?>? OnOfflineLogin;
+
+    // Öğretmen bilgisayarı bir süredir yok (ağ yok / öğretmen kapalı): izin istenemez, adla giriş yapılır.
+    private bool _offline;
+    public bool Offline
+    {
+        get => _offline;
+        set
+        {
+            if (_offline == value) return;
+            _offline = value;
+            _request.Text = value ? "Giriş yap" : "Öğretmenden izin iste";
+            _request.Fill = value ? Day.OkText : Day.Blue;
+            if (value) _requested = false; // bekleyen istek kalmadı
+            _status.Text = "";
+            _leftHint.Text = value
+                ? "Öğretmen bilgisayarı bulunamadı. Adınızı yazarak bilgisayarı açabilirsiniz; adınız kaydedilir."
+                : "Ders başlamadan bilgisayarı açmak için öğretmeninizin onayı gerekir.";
+            SetServers(_servers, _current);
+        }
+    }
     // Öğrenci başka bir öğretmen bilgisayarı seçti.
     public event Action<ServerAnnouncement>? OnChooseServer;
     // Doğru kilit açma kodu girildiğinde tetiklenir.
@@ -267,7 +289,12 @@ public sealed class LoginForm : Form
         foreach (Control c in _teachers.Controls.Cast<Control>().ToList()) c.Dispose();
         _teachers.Controls.Clear();
         if (_servers.Count == 0)
-            _teachers.Controls.Add(new Label { Text = "Öğretmen bilgisayarı aranıyor…", Font = Ui.F(14), ForeColor = Day.Muted, BackColor = Day.Card, AutoSize = true, Margin = new Padding(0, Ui.Px(8), 0, Ui.Px(8)) });
+            _teachers.Controls.Add(new Label
+            {
+                Text = _offline ? "Öğretmen bilgisayarı bulunamadı. Adınızı yazıp \"Giriş yap\"a basın." : "Öğretmen bilgisayarı aranıyor…",
+                Font = Ui.F(14), ForeColor = Day.Muted, BackColor = Day.Card, AutoSize = true, Margin = new Padding(0, Ui.Px(8), 0, Ui.Px(8)),
+                MaximumSize = new Size(Math.Max(Ui.Px(200), _teachers.Width), 0),
+            });
         foreach (var s in _servers)
         {
             var isCurrent = _connecting is null ? s.ServerId == _current?.ServerId : s.ServerId == _connecting.ServerId;
@@ -588,7 +615,7 @@ public sealed class LoginForm : Form
 
     private void RequestAccess()
     {
-        if (_current is null) { SetStatus("Önce öğretmen bilgisayarını seçin."); return; }
+        if (_current is null && !_offline) { SetStatus("Öğretmen bilgisayarına bağlanılıyor, birkaç saniye bekleyin."); return; }
         var cls = RosterText.Class(_class.Text);
         // Eski konsol liste göndermez; orada sınıf zorunlu değil.
         if (_roster is not null && cls.Length == 0) { SetStatus("Önce sınıfınızı yazın ya da seçin."); _class.Box.Focus(); return; }
@@ -596,8 +623,14 @@ public sealed class LoginForm : Form
         if (string.IsNullOrEmpty(name)) { SetStatus("Önce adınızı yazın ya da listeden seçin."); _name.Box.Focus(); return; }
         if (!name.Contains(' ') && _roster is not null && SelectedClass()?.Students.Any(s => RosterText.Same(s, name)) != true)
         { SetStatus("Adınızı ve soyadınızı birlikte yazın."); _name.Box.Focus(); return; }
-        _requested = true;
         _status.Text = "";
+        if (_current is null)
+        {
+            // Öğretmen yok: ad kaydedilir, bilgisayar açılır (öğretmene bağlanınca adı bildirilir).
+            OnOfflineLogin?.Invoke(name, cls.Length == 0 ? null : cls);
+            return;
+        }
+        _requested = true;
         LayoutCard();
         OnRequestAccess?.Invoke(name, cls.Length == 0 ? null : cls);
     }

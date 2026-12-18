@@ -26,14 +26,18 @@ public static class Watchdog
     {
         bool createdNew = false;
         try { _mainHeld = new Mutex(initiallyOwned: true, MainMutexName, out createdNew); } catch { }
-        if (createdNew) EnsureWatchdogRunning();
+        // Watchdog hemen değil, birkaç saniye sonra başlar (TrayApp döngüsü çağırır): açılışta aynı exe'nin
+        // ikinci kopyası aynı anda açılıp bilgisayarı yavaşlatmasın, giriş ekranı önce gelsin.
         return createdNew;
     }
 
-    // Watchdog çalışmıyorsa başlat.
+    private static readonly DateTime StartedUtc = DateTime.UtcNow;
+    private static readonly TimeSpan WatchdogDelay = TimeSpan.FromSeconds(20);
+
+    // Watchdog çalışmıyorsa başlat (açılıştan 20 sn sonra; sonra her çağrıda denetlenir).
     public static void EnsureWatchdogRunning()
     {
-        if (Disabled || IsRunning(WatchdogMutexName)) return;
+        if (Disabled || DateTime.UtcNow - StartedUtc < WatchdogDelay || IsRunning(WatchdogMutexName)) return;
         LaunchSelf("--watchdog");
     }
 

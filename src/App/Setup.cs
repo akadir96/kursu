@@ -90,6 +90,7 @@ public static class Setup
                 using (var approved = Registry.LocalMachine.OpenSubKey(StartupApprovedKey, writable: true))
                     approved?.DeleteValue(role.RunValue, throwOnMissingValue: false);
                 Log($"Açılışta başlama: tüm kullanıcılar (HKLM Run, {role.RunValue})");
+                InstallLogonTask(role);
             }
 
             if (role == Role.Student) InstallRemovalTask(role, update);
@@ -204,6 +205,7 @@ public static class Setup
                     run?.DeleteValue(role.RunValue, throwOnMissingValue: false);
                 using (var cu = Registry.CurrentUser.OpenSubKey(RunKey, writable: true))
                     cu?.DeleteValue(role.RunValue, throwOnMissingValue: false);
+                RunTool("schtasks.exe", $"/delete /tn \"{role.LogonTaskName}\" /f");
                 Log("Açılışta başlama kaldırıldı");
             }
 
@@ -389,6 +391,45 @@ public static class Setup
         TryDelete(xmlPath);
         if (code != 0) throw new InvalidOperationException($"Kaldırma görevi oluşturulamadı (schtasks çıkış kodu {code}).");
         Log("Uzaktan kaldırma görevi eklendi (her dakika denetler)");
+    }
+
+    // Oturum açılınca uygulamayı HEMEN başlatan görev (tüm kullanıcılar, kendi oturumlarında, normal öncelik).
+    // Windows "Run" kaydındaki programları masaüstü geldikten sonra bekletip düşük öncelikle açar; görev
+    // oturum açılır açılmaz çalışır. Uygulama tek örnek çalıştığından Run kaydı (yedek) ikinci kopya açmaz.
+    // Başarısız olursa kurulum durmaz (Run kaydı yine çalışır).
+    internal static string LogonTaskXml(Role role, string principal) => $"""
+        <?xml version="1.0" encoding="UTF-16"?>
+        <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+          <RegistrationInfo><Description>{Brand.FullName}: oturum açılınca uygulamayı başlatır.</Description></RegistrationInfo>
+          <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
+          <Principals><Principal id="Author">{principal}<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+          <Settings>
+            <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
+            <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+            <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+            <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+            <Priority>4</Priority>
+            <Hidden>true</Hidden>
+            <Enabled>true</Enabled>
+          </Settings>
+          <Actions Context="Author">
+            <Exec><Command>"{role.InstalledExe}"</Command><WorkingDirectory>{role.InstallDir}</WorkingDirectory></Exec>
+          </Actions>
+        </Task>
+        """;
+
+    private static void InstallLogonTask(Role role)
+    {
+        try
+        {
+            var xmlPath = Path.Combine(Path.GetTempPath(), "kursu-oturum-gorevi.xml");
+            // S-1-5-32-545 = Users: her kullanıcı kendi oturumunda, yönetici yetkisi olmadan.
+            File.WriteAllText(xmlPath, LogonTaskXml(role, "<GroupId>S-1-5-32-545</GroupId>"), System.Text.Encoding.Unicode);
+            var code = RunTool("schtasks.exe", $"/create /tn \"{role.LogonTaskName}\" /xml \"{xmlPath}\" /f");
+            TryDelete(xmlPath);
+            Log(code == 0 ? "Oturum açılışı görevi eklendi (hızlı başlama)" : $"Oturum açılışı görevi eklenemedi ({code}); Run kaydı kullanılacak");
+        }
+        catch (Exception ex) { Log("Oturum açılışı görevi eklenemedi: " + ex.Message); }
     }
 
     private static IEnumerable<string> ShortcutPaths(Role role)

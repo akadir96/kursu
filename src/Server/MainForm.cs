@@ -1059,6 +1059,19 @@ public sealed partial class MainForm : Form
 
     private void OnAccessRequest(AccessRequest req)
     {
+        // Öğretmen yokken adla açılmış bilgisayar: yalnız adı göster (bilgisayar zaten açık, onay beklemiyor).
+        if (req.Offline)
+        {
+            var n = RosterText.Student(req.StudentName);
+            if (n.Length > 40) n = n[..40];
+            var c = RosterText.Class(req.ClassName);
+            var info = _registry.All.FirstOrDefault(x => x.AgentId == req.AgentId);
+            if (info is null || n.Length == 0) return;
+            info.StudentName = n;
+            info.ClassName = c.Length is > 0 and <= 16 ? c : "";
+            Log($"{info.PcName}: öğretmen bilgisayarı yokken açılmış ({NameAliases.StudentDisplay(n)}{(info.ClassName.Length > 0 ? ", " + info.ClassName : "")})");
+            return;
+        }
         lock (_lock)
         {
             // Ad ve sınıf, ağdan gelen metin: yazımı düzelt, boyunu sınırla.

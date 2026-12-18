@@ -38,6 +38,8 @@ public sealed record Role(
     public string ProcessName => Path.GetFileNameWithoutExtension(ExeName);
     // Açılışta başlama kaydının adı (HKLM\...\Run). Öğrencide Agent/AutoStart.cs ile aynı: "KursuOgrenci".
     public string RunValue => ProcessName;
+    // Oturum açılınca HEMEN başlatan görev (Run kaydını Windows ~10 sn geciktirir). Run kaydı yedek olarak kalır.
+    public string LogonTaskName => @"Kursu\Oturum Acilisi " + DirName;
     public bool IsInstalled => File.Exists(InstalledExe);
 
     // Diğer rol. Bir bilgisayarda yalnız biri kurulu olabilir: öğrenci bilgisayarına öğretmen

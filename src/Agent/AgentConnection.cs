@@ -244,11 +244,12 @@ public sealed class AgentConnection
     }
 
     // Öğrencinin izin isteğini sunucuya gönderir.
-    public async Task SendAccessRequestAsync(string studentName, string? className, CancellationToken ct)
+    // offline=true: bilgisayar öğretmen yokken adla açılmıştı; öğretmen yalnız adı öğrenir (izin istenmez).
+    public async Task SendAccessRequestAsync(string studentName, string? className, CancellationToken ct, bool offline = false)
     {
         var stream = _stream;
         if (stream is null) return;
-        var req = new AccessRequest(_agentId, studentName, string.IsNullOrWhiteSpace(className) ? null : className);
+        var req = new AccessRequest(_agentId, studentName, string.IsNullOrWhiteSpace(className) ? null : className, offline);
         await SendEnvelopeAsync(stream, MsgType.AccessRequest, req, ct);
     }
 

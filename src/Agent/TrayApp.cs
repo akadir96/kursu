@@ -27,7 +27,13 @@ public sealed class TrayApp : ApplicationContext
     // Öğrenci giriş ekranında başka öğretmen seçti: yeni bağlantı kurulana kadar (en çok 20 sn)
     // giriş ekranı açık kalsın (en çok 30 sn); yoksa geçiş sırasında masaüstü birkaç saniye serbest kalırdı.
     private DateTime _switchingUntil = DateTime.MinValue;
-    private bool NeedLogin => !_granted && (_conn.IsConnected || DateTime.UtcNow < _switchingUntil);
+    // Giriş ekranı öğretmene bağlı olmasa da çıkar (1.4.9+): bağlıysa öğretmenden izin istenir; öğretmen
+    // bilgisayarı bir süredir bulunamıyorsa (ağ yok / öğretmen kapalı) öğrenci adını yazar, bilgisayar açılır.
+    private bool NeedLogin => !_granted;
+    // Öğretmene en son bağlı olunan an (açılışta: başlangıç). Bundan bu kadar sonra "öğretmen yok" sayılır.
+    private DateTime _lastConnectedUtc = DateTime.UtcNow;
+    private static readonly TimeSpan OfflineAfter = TimeSpan.FromSeconds(20);
+    private (string name, string? cls)? _offlineWho; // öğretmen yokken girilen ad (bağlanınca öğretmene bildirilir)
     private volatile int _captureMs = 10_000; // otomatik ekran görüntüsü aralığı (öğretmen ayarlar)
     // Komutlar arka plan iş parçacığından gelir; UI'ya bu kontrolle sıçrarız.
     private readonly Control _ui = new();
@@ -71,6 +77,8 @@ public sealed class TrayApp : ApplicationContext
             _login.SetRoster(null); // yeni öğretmenin listesi birazdan gelir
             _login.SetServers(_conn.Finder.Current(), _conn.Current);
             if (!_granted) { _login.ResetForNewSession(); ApplyOverlayOrder(); }
+            // Öğretmen yokken adla açılmıştı: öğretmen kimin oturduğunu görsün (izin istenmez).
+            else if (_offlineWho is { } w) _ = _conn.SendAccessRequestAsync(w.name, w.cls, _cts.Token, offline: true);
         });
         // Giriş ekranı: ağdaki öğretmen bilgisayarları ve seçilen öğretmenin sınıf listesi.
         _conn.Finder.Changed += () => _ui.BeginInvoke(() => _login.SetServers(_conn.Finder.Current(), _conn.Current));
@@ -588,6 +596,10 @@ public sealed class TrayApp : ApplicationContext
         {
             LockState.WaitingLogin = _conn.IsConnected && !_granted;
             LockState.Projecting = _projection.IsActive || _projectionWin.IsActive;
+            // Öğretmen bilgisayarı bulunamıyorsa giriş ekranı "Giriş yap"a döner (adla açılır).
+            var now = DateTime.UtcNow;
+            if (_conn.IsConnected || now < _switchingUntil) _lastConnectedUtc = now;
+            if (!_login.IsDisposed) _login.Offline = !_granted && now - _lastConnectedUtc > OfflineAfter;
             // Ses kapalıysa ~1 sn'de bir yeniden kapat (öğrenci açmaya çalışsa da).
             if (LockState.Muted && ++_muteTick % 3 == 0) AudioMute.Enforce(true);
             var top = TopOverlay();
@@ -634,6 +646,16 @@ public sealed class TrayApp : ApplicationContext
             f.SetServers(_conn.Finder.Current(), null, connectingTo: s);
         };
         f.SetServers(_conn?.Finder.Current() ?? new(), _conn?.Current);
+        f.OnOfflineLogin += (name, cls) =>
+        {
+            if (_conn?.IsConnected == true) return; // tam o an bağlandıysa izin istenecek
+            _granted = true;
+            _offlineWho = (name, cls);
+            _loginWho = cls is null ? name : $"{name} · {cls}";
+            ActivityLog.Write("giris", $"Öğretmen bilgisayarı bulunamadı, adla giriş: {_loginWho}");
+            f.Hide();
+            ApplyOverlayOrder();
+        };
         f.OnUnlocked += () => { _granted = true; f.Hide(); ActivityLog.Write("giris", "Kilit açma koduyla giriş yapıldı"); };
         return f;
     }

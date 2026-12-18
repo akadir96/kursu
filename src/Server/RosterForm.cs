@@ -32,7 +32,7 @@ internal sealed class RosterForm : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 728);
-        ClientSize = new Size(Math.Min(Ui.Px(780), wa.Width - Ui.Px(40)), Math.Min(Ui.Px(600), wa.Height - Ui.Px(60)));
+        ClientSize = new Size(Math.Min(Ui.Px(900), wa.Width - Ui.Px(40)), Math.Min(Ui.Px(600), wa.Height - Ui.Px(60)));
         Ui.UseDarkTitleBar(this);
 
         var pad = Ui.Px(24);
@@ -41,12 +41,13 @@ internal sealed class RosterForm : Form
         Controls.Add(new Label { Text = "Sınıf listesi", Font = Ui.F(18, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Theme.Panel, AutoSize = true, Location = new Point(pad, y) });
         y += Ui.Px(36);
         const string note = "Öğrenciler giriş ekranında sınıflarını ve adlarını bu listeden seçer. Listede olmayan öğrenci adını yazar; " +
-                            "girişini onaylayınca listeye eklenir. Yanlış yazılanları buradan düzeltebilir ya da silebilirsiniz.";
+                            "girişini onaylayınca listeye eklenir. Yanlış yazılanları düzeltin, silin; iki kez yazılmış olanları " +
+                            "seçip (Ctrl ile) \"Birleştir\"e basın. Birbirine benzeyen adlar turuncu işaretlenir.";
         var noteH = TextRenderer.MeasureText(note, Ui.F(13), new Size(w, 0), TextFormatFlags.WordBreak).Height;
         Controls.Add(new Label { Text = note, Font = Ui.F(13), ForeColor = Theme.Muted, BackColor = Theme.Panel, AutoSize = false, Size = new Size(w, noteH + 2), Location = new Point(pad, y) });
         y += noteH + Ui.Px(16);
 
-        var leftW = Ui.Px(220);
+        var leftW = Ui.Px(286); // altındaki dört düğme (+ Sınıf, Düzelt, Birleştir, Sil) sığsın
         var gap = Ui.Px(20);
         var rightX = pad + leftW + gap;
         var rightW = w - leftW - gap;
@@ -68,6 +69,7 @@ internal sealed class RosterForm : Form
         _classes.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) DeleteClass(); else if (e.KeyCode == Keys.F2) RenameClass(); };
         _students.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) DeleteStudents(); else if (e.KeyCode == Keys.F2) RenameStudent(); };
         _students.SelectionMode = SelectionMode.MultiExtended;
+        _classes.SelectionMode = SelectionMode.MultiExtended; // birden çok sınıf seçip birleştirmek için
 
         var by = listTop + listH + Ui.Px(10);
         int bx = pad;
@@ -85,11 +87,15 @@ internal sealed class RosterForm : Form
         }
         Btn("+ Sınıf", AddClass);
         Btn("Düzelt", RenameClass);
+        Btn("Birleştir", MergeClasses);
         Btn("Sil", DeleteClass, danger: true);
-        bx = rightX;
+        var classBtnsRight = bx;
+        bx = Math.Max(rightX, classBtnsRight + Ui.Px(12));
         Btn("+ Öğrenci", AddStudent);
+        Btn("Liste yapıştır", PasteList);
         Btn("Düzelt", RenameStudent);
-        Btn("Başka sınıfa taşı", MoveStudents);
+        Btn("Birleştir", MergeStudents);
+        Btn("Taşı", MoveStudents);
         Btn("Sil", DeleteStudents, danger: true);
 
         var ok = new RoundButton { Text = "Kaydet", Fill = Theme.Blue, TextColor = Color.White, DialogResult = DialogResult.OK }.FitWidth();
@@ -121,9 +127,22 @@ internal sealed class RosterForm : Form
             if (e.Index < 0) return;
             var sel = (e.State & DrawItemState.Selected) != 0;
             using (var bg = new SolidBrush(sel ? Theme.Blue : Theme.Bg)) e.Graphics.FillRectangle(bg, e.Bounds);
-            var text = l.Items[e.Index]!.ToString()!;
+            var item = l.Items[e.Index]!.ToString()!;
+            var text = item;
             if (l == _classes && _data.TryGetValue(text, out var st)) text += $"   ({st.Count})";
-            TextRenderer.DrawText(e.Graphics, text, l.Font, Rectangle.Inflate(e.Bounds, -Ui.Px(10), 0), sel ? Color.White : Theme.Text,
+            // Aynı listede benzeri var mı (ör. "Ali Yilmaz" / "Ali Yılmaz", "9-A" / "9A Şubesi" değil, "9-A" / "9 - A")?
+            var key = Key(item);
+            var dup = l.Items.Cast<object>().Count(x => Key(x.ToString()!) == key) > 1;
+            var r = Rectangle.Inflate(e.Bounds, -Ui.Px(10), 0);
+            if (dup)
+            {
+                const string tag = "benzer";
+                var tw = TextRenderer.MeasureText(tag, Ui.F(11)).Width;
+                TextRenderer.DrawText(e.Graphics, tag, Ui.F(11), new Rectangle(r.Right - tw, r.Top, tw, r.Height), sel ? Color.White : Ui.Hex("#F59E0B"),
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                r.Width -= tw + Ui.Px(6);
+            }
+            TextRenderer.DrawText(e.Graphics, text, l.Font, r, sel ? Color.White : dup ? Ui.Hex("#FBBF24") : Theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         Controls.Add(l);
@@ -243,6 +262,179 @@ internal sealed class RosterForm : Form
         Merge(_data[target], sel);
         _dirty = true;
         FillClasses(cls);
+    }
+
+    // e-Okul / Excel / Word'den kopyalanmış listeyi ayrıştırır. Her satır bir öğrenci. Sütunlar sekmeyle
+    // (Excel), ";" ya da "|" ile ayrılabilir. Sıra no / okul no gibi sayılar, cinsiyet, sınıf adı ve başlık
+    // satırı atlanır; "Adı" ve "Soyadı" ayrı sütundaysa birleşir. "ALİ YILMAZ" -> "Ali Yılmaz".
+    internal static List<string> ParsePasted(string text)
+    {
+        var result = new List<string>();
+        var headerWords = new[] { "adı", "adi", "soyadı", "soyadi", "ad soyad", "adı soyadı", "sıra", "s.no", "no", "numara", "okul no", "cinsiyet", "cinsiyeti", "öğrenci", "sınıf", "şube" };
+        var skipCells = new[] { "erkek", "kız", "kiz", "kadın", "e", "k" };
+        foreach (var raw in text.Replace("\r", "").Split('\n'))
+        {
+            var cells = raw.Split(new[] { '\t', ';', '|' }).Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+            if (cells.Count == 0) continue;
+            // Başlık satırı: hücrelerin hepsi bilinen başlık sözcükleri (ya da çoğu).
+            if (cells.Count(c => headerWords.Contains(c.ToLower(Tr).TrimEnd('.', ':'))) * 2 >= cells.Count) continue;
+            var parts = new List<string>();
+            foreach (var c in cells)
+            {
+                if (!c.Any(char.IsLetter)) continue;                                  // sıra no, okul no, tarih
+                if (skipCells.Contains(c.ToLower(Tr))) continue;                      // cinsiyet
+                if (System.Text.RegularExpressions.Regex.IsMatch(c, @"^\d{1,2}\s*[-./]?\s*\p{L}$")) continue; // 9-A, 10/B
+                if (System.Text.RegularExpressions.Regex.IsMatch(c, @"^\d{1,2}\.\s*Sınıf", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                parts.Add(c);
+            }
+            if (parts.Count == 0) continue;
+            // Tek sütunda "12. Ali Yılmaz", "12 - Ali Yılmaz", "1) Ali Yılmaz", "1234 Ali Yılmaz" -> baştaki sayı atılır.
+            var name = System.Text.RegularExpressions.Regex.Replace(string.Join(' ', parts), @"^\s*\d+\s*[\.\-\)\:]?\s*", "");
+            name = RosterText.Student(name);
+            if (name.Length > 30) name = name[..30].TrimEnd();
+            if (name.Count(char.IsLetter) < 2) continue;
+            if (!result.Any(x => Key(x) == Key(name))) result.Add(name);
+        }
+        return result;
+    }
+
+    // Toplu ekleme penceresi: sınıf adı + yapıştırılan liste; kaç öğrenci bulunduğu yazarken görünür.
+    private void PasteList()
+    {
+        using var f = new Form
+        {
+            Text = "Listeyi yapıştır", BackColor = Theme.Panel, ForeColor = Theme.Text, Font = Ui.F(14),
+            FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+            MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
+            ClientSize = new Size(Math.Min(Ui.Px(620), ClientSize.Width), Math.Min(Ui.Px(560), ClientSize.Height)),
+        };
+        Ui.UseDarkTitleBar(f);
+        var pad = Ui.Px(24);
+        var w = f.ClientSize.Width - pad * 2;
+        var y = pad;
+        const string note = "e-Okul, Excel ya da Word'deki sınıf listesini seçip kopyalayın (Ctrl+C), aşağıya yapıştırın (Ctrl+V). " +
+                            "Her satır bir öğrenci. Sıra no, okul no ve cinsiyet sütunları kendiliğinden atlanır.";
+        var noteH = TextRenderer.MeasureText(note, Ui.F(13), new Size(w, 0), TextFormatFlags.WordBreak).Height;
+        f.Controls.Add(new Label { Text = note, Font = Ui.F(13), ForeColor = Theme.Muted, BackColor = Theme.Panel, AutoSize = false, Size = new Size(w, noteH + 2), Location = new Point(pad, y) });
+        y += noteH + Ui.Px(14);
+
+        f.Controls.Add(new Label { Text = "Sınıf", Font = Ui.FSemi(13), ForeColor = Theme.Text, BackColor = Theme.Panel, AutoSize = true, Location = new Point(pad, y + Ui.Px(8)) });
+        var cls = new RoundTextBox(Theme.Bg, Theme.BorderStrong, Theme.Text) { Location = new Point(pad + Ui.Px(70), y), Width = Ui.Px(140), Text = CurrentClass ?? "" };
+        cls.Box.MaxLength = 12;
+        cls.Box.PlaceholderText = "ör. 9-A";
+        f.Controls.Add(cls);
+        y += cls.Height + Ui.Px(12);
+
+        var btnH = Ui.Px(44);
+        var bottom = f.ClientSize.Height - pad - btnH;
+        var box = new TextBox
+        {
+            Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, AcceptsTab = true, WordWrap = false,
+            BackColor = Theme.Bg, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, Font = Ui.F(13),
+            Location = new Point(pad, y), Size = new Size(w, bottom - Ui.Px(40) - y),
+            PlaceholderText = "1\t1234\tALİ\tYILMAZ\r\n2\t1235\tAYŞE\tDEMİR\r\n…",
+        };
+        f.Controls.Add(box);
+        var count = new Label { Text = "", Font = Ui.FSemi(13), ForeColor = Theme.Muted, BackColor = Theme.Panel, AutoSize = false, Size = new Size(w, Ui.Px(24)), Location = new Point(pad, box.Bottom + Ui.Px(8)) };
+        f.Controls.Add(count);
+
+        var ok = new RoundButton { Text = "Listeye ekle", Fill = Theme.Blue, TextColor = Color.White }.FitWidth();
+        var cancel = new RoundButton { Text = "Vazgeç", Fill = Color.Transparent, Border = Theme.BorderStrong, TextColor = Theme.Text, DialogResult = DialogResult.Cancel }.FitWidth();
+        ok.Location = new Point(f.ClientSize.Width - pad - ok.Width, bottom);
+        cancel.Location = new Point(ok.Left - Ui.Px(10) - cancel.Width, bottom);
+        f.Controls.AddRange(new Control[] { cancel, ok });
+        f.CancelButton = cancel;
+
+        List<string> names = new();
+        void Update()
+        {
+            names = ParsePasted(box.Text);
+            var c = RosterText.Class(cls.Text);
+            var existing = (c.Length > 0 && FindClass(c) is { } ex) ? _data[ex] : null;
+            var fresh = existing is null ? names.Count : names.Count(n => !existing.Any(x => Key(x) == Key(n)));
+            count.Text = names.Count == 0 ? "" :
+                $"{names.Count} öğrenci bulundu" + (existing is not null && fresh < names.Count ? $" ({names.Count - fresh} tanesi listede zaten var)" : "") +
+                $": {string.Join(", ", names.Take(3))}{(names.Count > 3 ? "…" : "")}";
+            count.ForeColor = names.Count == 0 ? Theme.Muted : Theme.Text;
+        }
+        box.TextChanged += (_, _) => Update();
+        cls.Box.TextChanged += (_, _) => Update();
+        ok.Click += (_, _) =>
+        {
+            var c = RosterText.Class(cls.Text);
+            if (c.Length == 0) { count.Text = "Sınıf adını yazın (ör. 9-A)."; count.ForeColor = Theme.DangerText; cls.Box.Focus(); return; }
+            if (names.Count == 0) { count.Text = "Listede öğrenci adı bulunamadı."; count.ForeColor = Theme.DangerText; box.Focus(); return; }
+            f.DialogResult = DialogResult.OK;
+        };
+        f.Shown += (_, _) => { if (cls.Text.Length == 0) cls.Box.Focus(); else box.Focus(); };
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+
+        var to = RosterText.Class(cls.Text);
+        var target = FindClass(to) ?? to;
+        if (!_data.ContainsKey(target)) _data[target] = new List<string>();
+        // Benzer (ı/i, büyük/küçük farkı) ad zaten varsa ikinci kez eklenmez.
+        foreach (var n in names)
+            if (!_data[target].Any(x => Key(x) == Key(n))) _data[target].Add(n);
+        _dirty = true;
+        FillClasses(target);
+    }
+
+    // Benzerlik anahtarı: Türkçe harfler sadeleşir (ı→i, ş→s…), boşluk / tire / nokta yok sayılır.
+    // "Ali Yılmaz" = "ali yilmaz" = "Ali  YILMAZ"; "9-A" = "9 A" = "9/a".
+    internal static string Key(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (var ch in s.ToLower(Tr))
+        {
+            var c = ch switch { 'ı' => 'i', 'İ' => 'i', 'ş' => 's', 'ğ' => 'g', 'ü' => 'u', 'ö' => 'o', 'ç' => 'c', 'â' => 'a', 'î' => 'i', 'û' => 'u', _ => ch };
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    // Seçili sınıfları tek sınıfta topla (öğrenciler birleşir, aynı öğrenci bir kez kalır).
+    private void MergeClasses()
+    {
+        var sel = _classes.SelectedItems.Cast<string>().ToList();
+        if (sel.Count < 2)
+        {
+            DarkDialog.Confirm(this, "Birleştir", "Birleştirmek istediğiniz sınıfları Ctrl tuşuna basılı tutarak seçin (en az iki), sonra \"Birleştir\"e basın.", "Tamam");
+            return;
+        }
+        var initial = sel.OrderByDescending(c => _data[c].Count).First();
+        var t = DarkDialog.Prompt(this, "Sınıfları birleştir", $"{string.Join(", ", sel)} tek sınıf olacak. Sınıfın adı:", "Birleştir", initial: initial, maxLength: 12);
+        if (t is null) return;
+        var to = RosterText.Class(t);
+        var all = new List<string>();
+        foreach (var c in sel) { Merge(all, _data[c]); _data.Remove(c); }
+        var target = FindClass(to) ?? to;
+        if (!_data.ContainsKey(target)) _data[target] = new List<string>();
+        Merge(_data[target], all);
+        _dirty = true;
+        FillClasses(target);
+    }
+
+    // Seçili öğrencileri tek ada indir (aynı kişi iki farklı yazımla eklenmişse).
+    private void MergeStudents()
+    {
+        if (CurrentClass is not { } cls) return;
+        var sel = _students.SelectedItems.Cast<string>().ToList();
+        if (sel.Count < 2)
+        {
+            DarkDialog.Confirm(this, "Birleştir", "Aynı öğrencinin iki (ya da daha çok) yazımını Ctrl tuşuna basılı tutarak seçin, sonra \"Birleştir\"e basın.", "Tamam");
+            return;
+        }
+        // Önerilen ad: Türkçe harf içeren (doğru yazılmış olması daha olası), sonra en uzun.
+        var initial = sel.OrderByDescending(s => s.Count(ch => "çğıöşüÇĞİÖŞÜ".Contains(ch))).ThenByDescending(s => s.Length).First();
+        var t = DarkDialog.Prompt(this, "Öğrencileri birleştir", $"{string.Join(", ", sel)} tek öğrenci olacak. Doğru adı ve soyadı:", "Birleştir", initial: initial, maxLength: 30);
+        if (t is null) return;
+        var name = RosterText.Student(t);
+        if (name.Length == 0) return;
+        var list = _data[cls];
+        list.RemoveAll(s => sel.Contains(s));
+        Merge(list, new[] { name });
+        _dirty = true;
+        FillStudents(new[] { list.First(s => RosterText.Same(s, name)) });
     }
 
     private static void Merge(List<string> into, IEnumerable<string> names)

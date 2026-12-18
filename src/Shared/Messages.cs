@@ -75,7 +75,10 @@ public record Heartbeat(
 public record AccessRequest(
     [property: JsonPropertyName("agentId")] string AgentId,
     [property: JsonPropertyName("studentName")] string StudentName,
-    [property: JsonPropertyName("className")] string? ClassName = null // öğrencinin sınıfı (1.4.7+)
+    [property: JsonPropertyName("className")] string? ClassName = null, // öğrencinin sınıfı (1.4.7+)
+    // true: bilgisayar öğretmene bağlanamadığı için adla kendiliğinden açıldı; bağlanınca adını bildiriyor,
+    // izin istemiyor (1.4.9+). Eski konsol bu alanı bilmez, normal izin isteği gibi gösterir.
+    [property: JsonPropertyName("offline")] bool Offline = false
 );
 
 // Öğretmenden ajana giden komut. "action" ne yapılacağını söyler.
