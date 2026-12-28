@@ -192,11 +192,19 @@ public static class Setup
     // ------------------------------------------------------------------
     // Kaldırma
     // ------------------------------------------------------------------
-    public static int Uninstall(Role role, int keepPid)
+    public static int Uninstall(Role role, int keepPid, string? passwordFile = null)
     {
         try
         {
             Log($"=== Kaldırma başladı: {role.DisplayName} ({DateTime.Now})");
+            // Öğrenci uygulaması elle yalnız kilit açma koduyla kaldırılır (komut satırından da).
+            // Öğretmen konsolundan istenen kaldırmayı bakım görevi SYSTEM hesabıyla yapar; o şifre istemez.
+            var password = TeacherPassword.ReadAndDelete(passwordFile);
+            if (role == Role.Student && !IsSystem() && !TeacherPassword.CheckRemoval(password))
+            {
+                Log("Kaldırma engellendi: kilit açma kodu yanlış ya da verilmedi");
+                return 4;
+            }
             StopRunning(role, keepPid);
 
             if (role.StartWithWindows)
@@ -235,6 +243,12 @@ public static class Setup
     // ------------------------------------------------------------------
     // Yardımcılar
     // ------------------------------------------------------------------
+
+    private static bool IsSystem()
+    {
+        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return id.IsSystem;
+    }
 
     // Çalışan kopyaları kapat. Öğrencide izleyici (watchdog) ana uygulamayı yeniden açar;
     // bu yüzden önce kaldırma kilidini koyup izleyicinin kendiliğinden çıkmasını sağlarız.
@@ -470,6 +484,9 @@ public static class Setup
         key.SetValue("DisplayIcon", role.InstalledExe + ",0");
         key.SetValue("InstallLocation", role.InstallDir);
         key.SetValue("UninstallString", $"\"{role.InstalledExe}\" --uninstall");
+        // Öğrencide "Uygulamalar" / "Program ekle kaldır" listesindeki Kaldır düğmesi kapalı.
+        // Öğretmen KursuKurulum.exe'den (kilit açma koduyla) ya da konsoldan kaldırır.
+        if (role == Role.Student) key.SetValue("NoRemove", 1, RegistryValueKind.DWord);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         key.SetValue("EstimatedSize", (int)(new FileInfo(role.InstalledExe).Length / 1024), RegistryValueKind.DWord);

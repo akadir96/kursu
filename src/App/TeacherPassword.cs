@@ -31,6 +31,10 @@ public static class TeacherPassword
         catch { return false; }
     }
 
+    // Öğrenci uygulamasını elle kaldırma: konsoldaki kilit açma kodu (bkz. RemovalCode).
+    // Bilgisayarda kayıtlı kod yoksa (uygulama hiç açılmadıysa) öğretmen kurulum şifresi geçer.
+    public static bool CheckRemoval(string? code) => Shared.RemovalCode.Check(code) ?? Check(code);
+
     // Kurulum ekranından yönetici sürecine şifreyi komut satırında göstermeden aktarmak için.
     public static string WriteTempFile(string password)
     {

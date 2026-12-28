@@ -155,7 +155,9 @@ internal sealed class SetupForm : Form
             : "Güvenlik duvarı: öğrenci bağlantıları için TCP 47001 (yalnız yerel ağ)");
         if (role.StartWithWindows) items.Add(role == Role.Student ? "Her öğrenci hesabında Windows açılınca kendiliğinden başlar" : "Windows açılınca kendiliğinden açılır");
         items.Add(role.DesktopShortcut ? "Masaüstü ve Başlat menüsü kısayolu" : "Başlat menüsü kısayolu");
-        items.Add("Kaldırmak için: Ayarlar › Uygulamalar › " + role.DisplayName);
+        items.Add(role == Role.Student
+            ? "Kaldırmak için: bu kurulum dosyasını açın, \"Öğrenci uygulamasını kaldır\" (kilit açma kodunu ister)"
+            : "Kaldırmak için: Ayarlar › Uygulamalar › " + role.DisplayName);
         foreach (var it in items) y = AddBullet(it, y);
         y += Ui.Px(20);
 
@@ -184,15 +186,35 @@ internal sealed class SetupForm : Form
         b.Click += (_, _) => back();
     }
 
-    private void ShowUninstallConfirm(Role role)
+    private void ShowUninstallConfirm(Role role, string? error = null)
     {
         Reset();
         var y = StartY();
         y = AddTitle($"{(role == Role.Student ? "Öğrenci" : "Öğretmen")} uygulaması kaldırılsın mı?", y);
         y = AddText($"{role.DisplayName} bu bilgisayardan kaldırılacak: program dosyaları, güvenlik duvarı izni, " +
                     "kısayollar" + (role.StartWithWindows ? " ve açılışta başlama ayarı." : "."), 15, Muted, y) + Ui.Px(24);
+        // Öğrenci uygulaması konsoldaki kilit açma koduyla kaldırılır.
+        var label = RemovalCode.Exists() ? "Kilit açma kodu (öğretmeninizde)" : "Öğretmen kurulum şifresi";
+        RoundTextBox? box = null;
+        if (role == Role.Student)
+        {
+            y = AddText(label, 13, Text_, y - Ui.Px(8)) + Ui.Px(6);
+            box = new RoundTextBox(Card, Ui.Hex("#D1D5DB"), Text_, 15) { Location = new Point(Left0, y), Width = Ui.Px(260) };
+            box.Box.UseSystemPasswordChar = true;
+            box.Box.MaxLength = 64;
+            box.Box.AccessibleName = label;
+            _body.Controls.Add(box);
+            y = box.Bottom + Ui.Px(10);
+            if (error is not null) y = AddText(error, 13, Red, y) + Ui.Px(4);
+            y += Ui.Px(10);
+        }
         var remove = Primary("Kaldır", Red, new Point(Left0, y));
-        remove.Click += (_, _) => _ = UninstallAsync(role);
+        remove.Click += (_, _) =>
+        {
+            if (box is not null && !TeacherPassword.CheckRemoval(box.Text)) { ShowUninstallConfirm(role, "Kod yanlış."); return; }
+            _ = UninstallAsync(role, box?.Text);
+        };
+        if (box is not null) { AcceptButton = remove; ActiveControl = box.Box; } // pencere henüz açılmamış olabilir: BeginInvoke olmaz
         var cancel = Secondary("Vazgeç", new Point(remove.Right + Ui.Px(10), y));
         cancel.Click += (_, _) => { if (_uninstallRole is not null) Close(); else ShowChoose(null); };
     }
@@ -274,10 +296,14 @@ internal sealed class SetupForm : Form
         }
     }
 
-    private async Task UninstallAsync(Role role)
+    private async Task UninstallAsync(Role role, string? password = null)
     {
         ShowWorking("Kaldırılıyor…", "Yönetici izni penceresi açılırsa \"Evet\"e basın.");
-        var result = await Setup.RunElevatedAsync($"--do-uninstall {role.Id} --keep {Environment.ProcessId}");
+        var args = $"--do-uninstall {role.Id} --keep {Environment.ProcessId}";
+        var passwordFile = password is null ? null : TeacherPassword.WriteTempFile(password);
+        if (passwordFile is not null) args += $" --password-file \"{passwordFile}\"";
+        var result = await Setup.RunElevatedAsync(args);
+        TeacherPassword.ReadAndDelete(passwordFile); // yönetici izni verilmediyse dosya kalmasın
         switch (result)
         {
             case Setup.Outcome.Ok: ShowUninstalled(role); break;

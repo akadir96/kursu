@@ -226,7 +226,7 @@ public sealed class SettingsForm : Form
     private int UnlockCodeSection(int top)
     {
         var (card, y) = Section(top, "Kilit açma kodu",
-            $"Öğrenci giriş ekranını kodla geçmek için. {UnlockCodeRule.MinLength}–{UnlockCodeRule.MaxLength} haneli, yalnızca rakam. Değiştirdiğinizde kod bağlı tüm bilgisayarlara aynı anda gönderilir; çevrimdışı olanlar bağlandığında alır.");
+            $"Öğrenci giriş ekranını kodla geçmek ve Kürsü'yü öğrenci bilgisayarından elle kaldırmak için. {UnlockCodeRule.MinLength}–{UnlockCodeRule.MaxLength} haneli, yalnızca rakam. Değiştirdiğinizde kod bağlı tüm bilgisayarlara aynı anda gönderilir; çevrimdışı olanlar bağlandığında alır.");
         var x = Ui.Px(20);
 
         card.Controls.Add(FieldLabel("Yeni kod", new Point(x, y)));

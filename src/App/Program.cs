@@ -30,7 +30,9 @@ internal static class Program
         if (args.Length >= 2 && args[0] == "--do-uninstall")
         {
             var keep = args.Length >= 4 && args[2] == "--keep" && int.TryParse(args[3], out var k) ? k : 0;
-            return Setup.Uninstall(Role.FromId(args[1]) ?? throw new ArgumentException(args[1]), keep);
+            var pi = Array.IndexOf(args, "--password-file");
+            var passwordFile = pi >= 0 && pi + 1 < args.Length ? args[pi + 1] : null;
+            return Setup.Uninstall(Role.FromId(args[1]) ?? throw new ArgumentException(args[1]), keep, passwordFile);
         }
 
         var self = Role.FromExeName(Path.GetFileName(Environment.ProcessPath));

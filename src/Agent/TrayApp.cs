@@ -1,4 +1,4 @@
-﻿using ClassroomControl.UiKit;
+using ClassroomControl.UiKit;
 using System.Drawing;
 using System.Windows.Forms;
 using ClassroomControl.Shared;
@@ -344,6 +344,7 @@ public sealed class TrayApp : ApplicationContext
                     break;
 
                 case CmdAction.SetUnlockCode:
+                    if (UnlockCodeRule.IsValid(cmd.Text) && !Watchdog.Disabled) RemovalCode.Save(cmd.Text!); // elle kaldırma da bu kodu sorar
                     // Geçersiz kod gelirse eskisi korunur; aynıysa diske yazmaya gerek yok.
                     if (UnlockCodeRule.IsValid(cmd.Text) && cmd.Text != _settings.UnlockCode)
                     {
@@ -631,6 +632,9 @@ public sealed class TrayApp : ApplicationContext
 
     private LoginForm CreateLogin()
     {
+        // Güncellemeden sonra öğretmene bağlanmadan da kaldırma kodu hazır olsun. Var olanı ezme: başka bir
+        // Windows hesabının eski kodu olabilir; güncel kod öğretmene bağlanınca gelir.
+        if (!Watchdog.Disabled && !RemovalCode.Exists()) RemovalCode.Save(_settings.UnlockCode);
         var f = new LoginForm(_settings.UnlockCode);
         f.OnRequestAccess += (name, cls) =>
         {
